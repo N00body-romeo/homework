@@ -1,0 +1,2490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Correlation, Dual Linear Regression &amp; Independence</title>
+  <style>
+    /* ==========================================================================
+       Design Tokens & Base Styles (Clean Editorial Academic Lab Theme)
+       ========================================================================== */
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-math: #f8fafc;
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --border-light: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      /* Semantic Accents */
+      --indigo: #4f46e5;
+      --indigo-dark: #3730a3;
+      --indigo-soft: #eef2ff;
+      --indigo-border: #c7d2fe;
+
+      --emerald: #059669;
+      --emerald-dark: #065f46;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+
+      --amber: #d97706;
+      --amber-dark: #92400e;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-serif: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, "Times New Roman", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==========================================================================
+       Header & Navigation
+       ========================================================================== */
+    .app-header {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border-light);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 1rem 1.25rem 0;
+    }
+
+    .brand-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: clamp(1.2rem, 2.2vw, 1.55rem);
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .brand-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--indigo);
+      background: var(--indigo-soft);
+      border: 1px solid var(--indigo-border);
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+    }
+
+    .tab-nav {
+      display: flex;
+      gap: 0.35rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .tab-nav::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      appearance: none;
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 0.75rem 1.1rem;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      background: var(--bg-subtle);
+    }
+
+    .tab-btn.active {
+      color: var(--indigo);
+      border-bottom-color: var(--indigo);
+      background: rgba(79, 70, 229, 0.04);
+    }
+
+    /* ==========================================================================
+       Main Layout & Cards
+       ========================================================================== */
+    .main-container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 3rem;
+    }
+
+    .tab-panel {
+      display: none;
+      animation: fadeIn 0.22s ease;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 1.35rem;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .card-subtitle {
+      margin: 0.25rem 0 0;
+      font-size: 0.87rem;
+      color: var(--text-secondary);
+    }
+
+    /* Lab Grid */
+    .lab-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .lab-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ==========================================================================
+       Canvas & Controls
+       ========================================================================== */
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 11;
+      min-height: 320px;
+      max-height: 560px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    canvas#scatterCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .canvas-hud {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      pointer-events: none;
+    }
+
+    .hud-pill {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(4px);
+      border: 1px solid var(--border-light);
+      border-radius: 999px;
+      padding: 0.22rem 0.65rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .canvas-coords {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.25rem 0.55rem;
+      border-radius: 6px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .canvas-coords.visible {
+      opacity: 1;
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border-light);
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-weight: 500;
+    }
+
+    .swatch-line {
+      width: 22px;
+      height: 3px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .swatch-yx {
+      background: var(--indigo);
+    }
+
+    .swatch-xy {
+      background: repeating-linear-gradient(
+        90deg,
+        var(--emerald) 0,
+        var(--emerald) 5px,
+        transparent 5px,
+        transparent 9px
+      );
+    }
+
+    .swatch-centroid {
+      width: 11px;
+      height: 11px;
+      background: var(--amber);
+      transform: rotate(45deg);
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .toggle-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      padding: 0.35rem 0.65rem;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-label input {
+      accent-color: var(--indigo);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .toggle-label.emerald input {
+      accent-color: var(--emerald);
+    }
+
+    .hint-bar {
+      margin-top: 0.7rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+    }
+
+    /* ==========================================================================
+       Buttons, Presets & Dataset Input
+       ========================================================================== */
+    .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .btn {
+      appearance: none;
+      font-family: inherit;
+      font-size: 0.83rem;
+      font-weight: 600;
+      padding: 0.5rem 0.85rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+    }
+
+    .btn:hover {
+      background: var(--bg-subtle);
+      border-color: #94a3b8;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--indigo);
+      border-color: var(--indigo);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--indigo-dark);
+      border-color: var(--indigo-dark);
+    }
+
+    .btn-emerald {
+      background: var(--emerald);
+      border-color: var(--emerald);
+      color: #ffffff;
+    }
+
+    .btn-emerald:hover {
+      background: var(--emerald-dark);
+      border-color: var(--emerald-dark);
+    }
+
+    .btn-danger {
+      color: var(--rose);
+      border-color: #fecdd3;
+      background: var(--rose-soft);
+    }
+
+    .btn-danger:hover {
+      background: #ffe4e6;
+      border-color: #fda4af;
+    }
+
+    .btn-preset.active-preset {
+      background: var(--indigo-soft);
+      border-color: var(--indigo);
+      color: var(--indigo-dark);
+    }
+
+    .dataset-textarea {
+      width: 100%;
+      min-height: 112px;
+      padding: 0.7rem 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--text-primary);
+      background: var(--bg-page);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      resize: vertical;
+    }
+
+    .dataset-textarea:focus {
+      outline: 2px solid var(--indigo);
+      outline-offset: 1px;
+      background: #ffffff;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.65rem;
+    }
+
+    .status-msg {
+      margin-top: 0.6rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 0.45rem 0.75rem;
+      border-radius: var(--radius-sm);
+      display: none;
+    }
+
+    .status-msg.show {
+      display: block;
+    }
+
+    .status-msg.info {
+      background: var(--indigo-soft);
+      color: var(--indigo-dark);
+      border: 1px solid var(--indigo-border);
+    }
+
+    .status-msg.error {
+      background: var(--rose-soft);
+      color: #9f1239;
+      border: 1px solid #fecdd3;
+    }
+
+    /* ==========================================================================
+       Statistical Breakdown & Verification Panel
+       ========================================================================== */
+    .verify-card {
+      background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+      border: 2px solid var(--indigo-border);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem;
+      box-shadow: var(--shadow-md);
+    }
+
+    .verify-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .verify-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+    }
+
+    .verify-badge.pass {
+      background: var(--emerald-soft);
+      color: var(--emerald-dark);
+      border: 1px solid var(--emerald-border);
+    }
+
+    .verify-badge.warn {
+      background: var(--amber-soft);
+      color: var(--amber-dark);
+      border: 1px solid var(--amber-border);
+    }
+
+    .verify-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.7rem;
+      margin-top: 0.8rem;
+    }
+
+    @media (max-width: 520px) {
+      .verify-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .metric-box {
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 0.7rem 0.85rem;
+    }
+
+    .metric-box.highlight-indigo {
+      border-left: 4px solid var(--indigo);
+    }
+
+    .metric-box.highlight-emerald {
+      border-left: 4px solid var(--emerald);
+    }
+
+    .metric-box.highlight-amber {
+      border-left: 4px solid var(--amber);
+      background: #fffdf7;
+    }
+
+    .metric-label {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      word-break: break-all;
+    }
+
+    .eq-box {
+      border-radius: var(--radius-md);
+      padding: 0.85rem 1rem;
+      margin-bottom: 0.75rem;
+      border: 1px solid var(--border-light);
+    }
+
+    .eq-box.yx {
+      background: var(--indigo-soft);
+      border-color: var(--indigo-border);
+    }
+
+    .eq-box.xy {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+    }
+
+    .eq-box-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.35rem;
+    }
+
+    .eq-box.yx .eq-box-title { color: var(--indigo-dark); }
+    .eq-box.xy .eq-box-title { color: var(--emerald-dark); }
+
+    .eq-formula {
+      font-family: var(--font-mono);
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 0.35rem;
+    }
+
+    .eq-params {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .stats-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+
+    @media (max-width: 480px) {
+      .stats-mini-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .mini-stat {
+      background: var(--bg-page);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.7rem;
+    }
+
+    .mini-stat .k {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .mini-stat .v {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 0.1rem;
+    }
+
+    /* ==========================================================================
+       Academic Math Typography (Pure HTML/CSS, Zero External Dependencies)
+       ========================================================================== */
+    .math-block {
+      background: var(--bg-math);
+      border: 1px solid var(--border-light);
+      border-left: 4px solid var(--indigo);
+      border-radius: var(--radius-sm);
+      padding: 1rem 1.2rem;
+      margin: 0.9rem 0;
+      overflow-x: auto;
+      font-family: var(--font-serif);
+      font-size: 1.12rem;
+      line-height: 1.85;
+      color: var(--text-primary);
+      text-align: center;
+    }
+
+    .math-block.emerald {
+      border-left-color: var(--emerald);
+    }
+
+    .math-block.amber {
+      border-left-color: var(--amber);
+      background: #fffdf7;
+    }
+
+    .m {
+      font-family: var(--font-serif);
+      font-size: 1.04em;
+      white-space: nowrap;
+    }
+
+    .m i, .math-block i {
+      font-style: italic;
+    }
+
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 0.2em;
+      line-height: 1.2;
+      font-size: 0.94em;
+    }
+
+    .frac > .num {
+      border-bottom: 1.5px solid currentColor;
+      padding: 0 0.25em 0.12em;
+    }
+
+    .frac > .den {
+      padding: 0.14em 0.25em 0;
+    }
+
+    .op-stack {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 0.18em;
+      line-height: 1;
+    }
+
+    .op-stack .op-top {
+      font-size: 0.64em;
+      margin-bottom: 0.1em;
+    }
+
+    .op-stack .op-sym {
+      font-size: 1.55em;
+      line-height: 0.95;
+    }
+
+    .op-stack .op-bot {
+      font-size: 0.64em;
+      margin-top: 0.12em;
+    }
+
+    .sqrt {
+      display: inline-flex;
+      align-items: stretch;
+      vertical-align: middle;
+    }
+
+    .sqrt-rad {
+      font-size: 1.18em;
+      line-height: 1;
+      margin-right: 0.03em;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .sqrt-body {
+      border-top: 1.4px solid currentColor;
+      padding: 0.08em 0.2em 0 0.14em;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .bar {
+      display: inline-block;
+      border-top: 1.3px solid currentColor;
+      line-height: 1.05;
+      padding-top: 0.04em;
+    }
+
+    .hat {
+      position: relative;
+      display: inline-block;
+    }
+
+    .hat::before {
+      content: "^";
+      position: absolute;
+      top: -0.52em;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.8em;
+      font-style: normal;
+    }
+
+    /* ==========================================================================
+       Theory & Proof Sections (Tabs 2 & 3)
+       ========================================================================== */
+    .article-layout {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.35rem;
+    }
+
+    .section-eyebrow {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--indigo);
+      margin-bottom: 0.35rem;
+    }
+
+    .section-eyebrow.emerald {
+      color: var(--emerald);
+    }
+
+    .section-eyebrow.amber {
+      color: var(--amber);
+    }
+
+    .article-h2 {
+      margin: 0 0 0.65rem;
+      font-size: 1.35rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .step-card {
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 1.05rem 1.2rem;
+      background: #ffffff;
+    }
+
+    .step-badge {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--indigo-dark);
+      background: var(--indigo-soft);
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      margin-bottom: 0.45rem;
+    }
+
+    .step-badge.emerald {
+      color: var(--emerald-dark);
+      background: var(--emerald-soft);
+    }
+
+    .step-title {
+      margin: 0 0 0.4rem;
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .step-card p {
+      margin: 0.35rem 0;
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+    }
+
+    .segmented-control {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 0.48rem 0.95rem;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .seg-btn.active {
+      background: #ffffff;
+      color: var(--indigo);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .qed-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--emerald-dark);
+      background: var(--emerald-soft);
+      border: 1px solid var(--emerald-border);
+      padding: 0.25rem 0.7rem;
+      border-radius: 6px;
+      float: right;
+      margin-top: 0.4rem;
+    }
+
+    .callout-box {
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      border-left: 4px solid var(--amber);
+      border-radius: var(--radius-md);
+      padding: 1.1rem 1.25rem;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.85rem 0;
+      font-size: 0.88rem;
+      background: #ffffff;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--border-light);
+    }
+
+    .data-table th,
+    .data-table td {
+      padding: 0.55rem 0.75rem;
+      text-align: center;
+      border-bottom: 1px solid var(--border-light);
+      font-family: var(--font-mono);
+    }
+
+    .data-table th {
+      background: var(--bg-subtle);
+      font-family: var(--font-sans);
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .data-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .two-col-info {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: 0.85rem;
+    }
+
+    @media (max-width: 680px) {
+      .two-col-info {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .info-tile {
+      background: var(--bg-page);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 0.95rem 1.05rem;
+    }
+
+    .info-tile h4 {
+      margin: 0 0 0.35rem;
+      font-size: 0.94rem;
+      color: var(--text-primary);
+    }
+
+    .info-tile p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <!-- ======================================================================
+       Header & Top Navigation
+       ====================================================================== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-row">
+        <h1 class="brand-title">Correlation, Dual Linear Regression &amp; Independence</h1>
+        <span class="brand-badge">Interactive Statistical Lab</span>
+      </div>
+      <nav class="tab-nav" role="tablist" aria-label="Main sections">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="lab">
+          1. Interactive Dual-Regression Lab
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="theory">
+          2. Theory &amp; OLS Derivation (a &amp; b)
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="proof">
+          3. Proof: Independence &rArr; Uncorrelation
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- ====================================================================
+         TAB 1: Interactive Dual-Regression & Geometric Mean Lab
+         ==================================================================== -->
+    <section id="tab-lab" class="tab-panel active" role="tabpanel">
+      <div class="lab-grid">
+        <!-- Left Column: Interactive Canvas + Dataset Controls -->
+        <div class="stack">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Interactive Scatter Plot &amp; Dual Regression Lines</h2>
+                <p class="card-subtitle">
+                  Both regression lines always intersect at the centroid (<span class="m"><span class="bar"><i>x</i></span>, <span class="bar"><i>y</i></span></span>).
+                </p>
+              </div>
+              <button id="btnAutoFit" class="btn" title="Auto-fit coordinate axes to current data">
+                Auto-Fit Axes
+              </button>
+            </div>
+
+            <div class="canvas-wrapper">
+              <canvas id="scatterCanvas" aria-label="Interactive scatter plot with dual regression lines"></canvas>
+              <div class="canvas-hud">
+                <span class="hud-pill" id="hudCount">n = 0</span>
+                <span class="hud-pill" id="hudAngle">Angle &theta;: &mdash;</span>
+              </div>
+              <div class="canvas-coords" id="canvasCoords">(0.00, 0.00)</div>
+            </div>
+
+            <div class="legend-bar">
+              <div class="legend-items">
+                <span class="legend-item">
+                  <span class="swatch-line swatch-yx"></span>
+                  <span><i>Y</i> on <i>X</i> (<span class="m"><span class="hat"><i>y</i></span> = <i>a</i><sub>yx</sub> + <i>b</i><sub>yx</sub><i>x</i></span>)</span>
+                </span>
+                <span class="legend-item">
+                  <span class="swatch-line swatch-xy"></span>
+                  <span><i>X</i> on <i>Y</i> (<span class="m"><span class="hat"><i>x</i></span> = <i>a</i><sub>xy</sub> + <i>b</i><sub>xy</sub><i>y</i></span>)</span>
+                </span>
+                <span class="legend-item">
+                  <span class="swatch-centroid"></span>
+                  <span>Centroid (<span class="m"><span class="bar"><i>x</i></span>, <span class="bar"><i>y</i></span></span>)</span>
+                </span>
+              </div>
+              <div class="toggle-group">
+                <label class="toggle-label">
+                  <input type="checkbox" id="toggleVertRes" checked />
+                  Vertical Residuals
+                </label>
+                <label class="toggle-label emerald">
+                  <input type="checkbox" id="toggleHorizRes" />
+                  Horizontal Residuals
+                </label>
+              </div>
+            </div>
+
+            <div class="hint-bar">
+              <span><strong>Click</strong> empty space to add a point</span>
+              <span><strong>Drag</strong> any point to move it live</span>
+              <span><strong>Right-click</strong> or <strong>Shift+click</strong> a point to delete it</span>
+            </div>
+          </div>
+
+          <!-- Presets & Custom Dataset Editor -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Datasets &amp; Custom Input</h2>
+                <p class="card-subtitle">Load a preset or paste any <span class="m">(<i>x</i>, <i>y</i>)</span> pairs (comma, tab, or space separated).</p>
+              </div>
+            </div>
+
+            <div class="preset-grid" id="presetButtons">
+              <button class="btn btn-preset active-preset" data-preset="strongPos">Strong Positive</button>
+              <button class="btn btn-preset" data-preset="strongNeg">Strong Negative</button>
+              <button class="btn btn-preset" data-preset="moderate">Moderate Scatter</button>
+              <button class="btn btn-preset" data-preset="perfect">Perfect Linear (r = 1)</button>
+              <button class="btn btn-preset" data-preset="uncorrelated">Uncorrelated Cloud</button>
+              <button class="btn btn-preset" data-preset="parabola">Dependent but Uncorrelated (Y = X&sup2;)</button>
+            </div>
+
+            <textarea
+              id="datasetInput"
+              class="dataset-textarea"
+              spellcheck="false"
+              aria-label="Custom dataset x y pairs"
+              placeholder="Enter x, y pairs (one per line), e.g.:&#10;1, 2.1&#10;2, 3.9&#10;3, 6.2"
+            ></textarea>
+
+            <div class="btn-row">
+              <button id="btnApplyData" class="btn btn-primary">Apply Dataset</button>
+              <button id="btnAddNoise" class="btn">Add Random Noise</button>
+              <button id="btnClearData" class="btn btn-danger">Clear All</button>
+            </div>
+            <div id="datasetStatus" class="status-msg" role="status"></div>
+          </div>
+        </div>
+
+        <!-- Right Column: Geometric Mean Verification + Live Stats -->
+        <div class="stack">
+          <!-- Highlighted Verification Card -->
+          <div class="verify-card">
+            <div class="verify-header">
+              <h2 class="card-title">Geometric Mean Verification</h2>
+              <span id="verifyBadge" class="verify-badge pass">Verified</span>
+            </div>
+            <p class="card-subtitle" style="margin-top:0;">
+              Verifying that Pearson <span class="m"><i>r</i></span> equals the signed geometric average of the two regression slopes:
+              <span class="m"><i>r</i> = sgn(<i>b</i><sub>yx</sub>)&thinsp;<span class="sqrt"><span class="sqrt-rad">&radic;</span><span class="sqrt-body"><i>b</i><sub>yx</sub> &middot; <i>b</i><sub>xy</sub></span></span></span>
+            </p>
+
+            <div class="verify-grid">
+              <div class="metric-box highlight-indigo">
+                <div class="metric-label">Pearson Correlation (r)</div>
+                <div class="metric-value" id="valR">&mdash;</div>
+              </div>
+              <div class="metric-box highlight-emerald">
+                <div class="metric-label">Signed Geom. Mean (&plusmn;&radic;(b<sub>yx</sub>&middot;b<sub>xy</sub>))</div>
+                <div class="metric-value" id="valGeom">&mdash;</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">Coefficient of Determination (r&sup2;)</div>
+                <div class="metric-value" id="valR2">&mdash;</div>
+              </div>
+              <div class="metric-box highlight-amber">
+                <div class="metric-label">Product of Slopes (b<sub>yx</sub> &middot; b<sub>xy</sub>)</div>
+                <div class="metric-value" id="valProd">&mdash;</div>
+              </div>
+            </div>
+
+            <div id="verifyDetail" style="margin-top:0.75rem; font-size:0.81rem; color:var(--text-secondary); font-family:var(--font-mono);">
+              |r &minus; geom_mean| = 0.00e+0
+            </div>
+          </div>
+
+          <!-- Dual Regression Equations Card -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:0.75rem;">
+              <h2 class="card-title">Computed Regression Lines</h2>
+            </div>
+
+            <div class="eq-box yx">
+              <div class="eq-box-title">Regression of Y on X (Minimizes Vertical SSE)</div>
+              <div class="eq-formula" id="eqYX">&mdash;</div>
+              <div class="eq-params">
+                <span>b<sub>yx</sub> = <strong id="valByx">&mdash;</strong></span>
+                <span>a<sub>yx</sub> = <strong id="valAyx">&mdash;</strong></span>
+              </div>
+            </div>
+
+            <div class="eq-box xy" style="margin-bottom:0;">
+              <div class="eq-box-title">Regression of X on Y (Minimizes Horizontal SSE)</div>
+              <div class="eq-formula" id="eqXY">&mdash;</div>
+              <div class="eq-params">
+                <span>b<sub>xy</sub> = <strong id="valBxy">&mdash;</strong></span>
+                <span>a<sub>xy</sub> = <strong id="valAxy">&mdash;</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detailed Summary Statistics -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:0.75rem;">
+              <div>
+                <h2 class="card-title">Live Statistical Breakdown</h2>
+                <p class="card-subtitle">Sample standard deviations &amp; covariance use divisor <span class="m"><i>n</i> &minus; 1</span> (slopes &amp; <span class="m"><i>r</i></span> are invariant).</p>
+              </div>
+            </div>
+
+            <div class="stats-mini-grid">
+              <div class="mini-stat"><div class="k">n (Points)</div><div class="v" id="stN">0</div></div>
+              <div class="mini-stat"><div class="k">Mean <span class="m"><span class="bar"><i>x</i></span></span></div><div class="v" id="stMeanX">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">Mean <span class="m"><span class="bar"><i>y</i></span></span></div><div class="v" id="stMeanY">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">S<sub>xx</sub> = &Sigma;(x&minus;x&#772;)&sup2;</div><div class="v" id="stSxx">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">S<sub>yy</sub> = &Sigma;(y&minus;y&#772;)&sup2;</div><div class="v" id="stSyy">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">S<sub>xy</sub> = &Sigma;(x&minus;x&#772;)(y&minus;y&#772;)</div><div class="v" id="stSxy">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">Cov(X, Y)</div><div class="v" id="stCov">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">Std Dev s<sub>x</sub></div><div class="v" id="stSx">&mdash;</div></div>
+              <div class="mini-stat"><div class="k">Std Dev s<sub>y</sub></div><div class="v" id="stSy">&mdash;</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 2: Theory & OLS Derivation (Solving for a and b)
+         ==================================================================== -->
+    <section id="tab-theory" class="tab-panel" role="tabpanel">
+      <div class="article-layout">
+        <!-- Concept of Correlation & Geometry -->
+        <article class="card">
+          <div class="section-eyebrow">Concept &amp; Geometry</div>
+          <h2 class="article-h2">Correlation and Its Relationship with Dual Regression</h2>
+          <p style="color:var(--text-secondary); margin-top:0;">
+            The <strong>Pearson correlation coefficient</strong> <span class="m"><i>r</i> &isin; [&minus;1, 1]</span> measures the strength and direction of the <em>linear</em> relationship between two quantitative variables <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span>. It is dimensionless and invariant under positive linear rescaling of either variable:
+          </p>
+
+          <div class="math-block">
+            <i>r</i> &nbsp;=&nbsp;
+            <span class="frac">
+              <span class="num">
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                (<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>)(<i>y</i><sub><i>i</i></sub> &minus; <span class="bar"><i>y</i></span>)
+              </span>
+              <span class="den">
+                <span class="sqrt"><span class="sqrt-rad">&radic;</span><span class="sqrt-body">
+                  <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>(<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>)&sup2;
+                </span></span>
+                &middot;
+                <span class="sqrt"><span class="sqrt-rad">&radic;</span><span class="sqrt-body">
+                  <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>(<i>y</i><sub><i>i</i></sub> &minus; <span class="bar"><i>y</i></span>)&sup2;
+                </span></span>
+              </span>
+            </span>
+            &nbsp;=&nbsp;
+            <span class="frac">
+              <span class="num"><i>S</i><sub><i>xy</i></sub></span>
+              <span class="den"><span class="sqrt"><span class="sqrt-rad">&radic;</span><span class="sqrt-body"><i>S</i><sub><i>xx</i></sub><i>S</i><sub><i>yy</i></sub></span></span></span>
+            </span>
+            &nbsp;=&nbsp;
+            <span class="frac">
+              <span class="num">Cov(<i>X</i>, <i>Y</i>)</span>
+              <span class="den"><i>s</i><sub><i>x</i></sub> <i>s</i><sub><i>y</i></sub></span>
+            </span>
+          </div>
+
+          <div class="two-col-info">
+            <div class="info-tile">
+              <h4>Why Are There Two Regression Lines?</h4>
+              <p>
+                Predicting <span class="m"><i>Y</i></span> from <span class="m"><i>X</i></span> minimizes <strong>vertical</strong> squared errors <span class="m">(<i>y</i><sub><i>i</i></sub> &minus; <span class="hat"><i>y</i></span><sub><i>i</i></sub>)&sup2;</span>, whereas predicting <span class="m"><i>X</i></span> from <span class="m"><i>Y</i></span> minimizes <strong>horizontal</strong> squared errors <span class="m">(<i>x</i><sub><i>i</i></sub> &minus; <span class="hat"><i>x</i></span><sub><i>i</i></sub>)&sup2;</span>. Unless all points lie on a single line, these two optimization criteria yield two distinct lines intersecting at <span class="m">(<span class="bar"><i>x</i></span>, <span class="bar"><i>y</i></span>)</span>.
+              </p>
+            </div>
+            <div class="info-tile">
+              <h4>Geometric Interpretation of the Angle &theta;</h4>
+              <p>
+                The acute angle <span class="m"><i>&theta;</i></span> between the two lines satisfies
+                <span class="m">tan&thinsp;<i>&theta;</i> = |(1 &minus; <i>r</i>&sup2;)/<i>r</i>| &middot; (<i>s</i><sub><i>x</i></sub><i>s</i><sub><i>y</i></sub>)/(<i>s</i><sub><i>x</i></sub>&sup2; + <i>s</i><sub><i>y</i></sub>&sup2;)</span>.
+                As <span class="m">|<i>r</i>| &rarr; 1</span>, <span class="m"><i>&theta;</i> &rarr; 0&deg;</span> (the lines coincide). As <span class="m"><i>r</i> &rarr; 0</span>, <span class="m"><i>&theta;</i> &rarr; 90&deg;</span> (they become perpendicular: <span class="m"><i>y</i> = <span class="bar"><i>y</i></span></span> and <span class="m"><i>x</i> = <span class="bar"><i>x</i></span></span>).
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Step-by-Step OLS Derivation -->
+        <article class="card">
+          <div class="section-eyebrow">Ordinary Least Squares (OLS)</div>
+          <h2 class="article-h2">Solving the Regression Problem for <i>a</i> and <i>b</i></h2>
+          <p style="color:var(--text-secondary); margin-top:0;">
+            To fit the regression line of <span class="m"><i>Y</i></span> on <span class="m"><i>X</i></span>, written <span class="m"><span class="hat"><i>y</i></span> = <i>a</i> + <i>bx</i></span>, we choose parameters <span class="m">(<i>a</i>, <i>b</i>)</span> that minimize the Sum of Squared Vertical Errors (SSE):
+          </p>
+
+          <div class="math-block">
+            <i>S</i>(<i>a</i>, <i>b</i>) &nbsp;=&nbsp;
+            <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+            (<i>y</i><sub><i>i</i></sub> &minus; <i>a</i> &minus; <i>b</i><i>x</i><sub><i>i</i></sub>)&sup2;
+          </div>
+
+          <div class="step-list">
+            <div class="step-card">
+              <span class="step-badge">Step 1 &mdash; Partial Derivative with Respect to a</span>
+              <h3 class="step-title">Deriving the Intercept Formula (First Normal Equation)</h3>
+              <p>Set the partial derivative of <span class="m"><i>S</i>(<i>a</i>, <i>b</i>)</span> with respect to <span class="m"><i>a</i></span> equal to zero:</p>
+              <div class="math-block">
+                <span class="frac"><span class="num">&part;<i>S</i></span><span class="den">&part;<i>a</i></span></span>
+                &nbsp;=&nbsp; &minus;2
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                (<i>y</i><sub><i>i</i></sub> &minus; <i>a</i> &minus; <i>b</i><i>x</i><sub><i>i</i></sub>) &nbsp;=&nbsp; 0
+                &nbsp;&rArr;&nbsp;
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span><i>y</i><sub><i>i</i></sub>
+                &nbsp;=&nbsp; <i>n</i><i>a</i> + <i>b</i>
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span><i>x</i><sub><i>i</i></sub>
+              </div>
+              <p>Dividing both sides by <span class="m"><i>n</i></span> yields the optimal intercept, proving the line must pass through the centroid <span class="m">(<span class="bar"><i>x</i></span>, <span class="bar"><i>y</i></span>)</span>:</p>
+              <div class="math-block">
+                <i>a</i><sub><i>yx</i></sub> &nbsp;=&nbsp; <span class="bar"><i>y</i></span> &minus; <i>b</i><sub><i>yx</i></sub><span class="bar"><i>x</i></span>
+              </div>
+            </div>
+
+            <div class="step-card">
+              <span class="step-badge">Step 2 &mdash; Partial Derivative with Respect to b</span>
+              <h3 class="step-title">Forming the Second Normal Equation</h3>
+              <p>Set the partial derivative of <span class="m"><i>S</i>(<i>a</i>, <i>b</i>)</span> with respect to <span class="m"><i>b</i></span> equal to zero:</p>
+              <div class="math-block">
+                <span class="frac"><span class="num">&part;<i>S</i></span><span class="den">&part;<i>b</i></span></span>
+                &nbsp;=&nbsp; &minus;2
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                <i>x</i><sub><i>i</i></sub>(<i>y</i><sub><i>i</i></sub> &minus; <i>a</i> &minus; <i>b</i><i>x</i><sub><i>i</i></sub>) &nbsp;=&nbsp; 0
+                &nbsp;&rArr;&nbsp;
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                <i>x</i><sub><i>i</i></sub>(<i>y</i><sub><i>i</i></sub> &minus; <i>a</i> &minus; <i>b</i><i>x</i><sub><i>i</i></sub>) &nbsp;=&nbsp; 0
+              </div>
+            </div>
+
+            <div class="step-card">
+              <span class="step-badge">Step 3 &mdash; Substitution &amp; Centered Deviations</span>
+              <h3 class="step-title">Solving Explicitly for the Slope b<sub>yx</sub></h3>
+              <p>Substitute <span class="m"><i>a</i> = <span class="bar"><i>y</i></span> &minus; <i>b</i><span class="bar"><i>x</i></span></span> into the second normal equation:</p>
+              <div class="math-block">
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                <i>x</i><sub><i>i</i></sub>
+                <big>[</big>(<i>y</i><sub><i>i</i></sub> &minus; <span class="bar"><i>y</i></span>) &minus; <i>b</i>(<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>)<big>]</big>
+                &nbsp;=&nbsp; 0
+              </div>
+              <p>Since <span class="m">&Sigma;(<i>y</i><sub><i>i</i></sub> &minus; <span class="bar"><i>y</i></span>) = 0</span> and <span class="m">&Sigma;(<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>) = 0</span>, we may replace the leading <span class="m"><i>x</i><sub><i>i</i></sub></span> with <span class="m">(<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>)</span> without changing the sum:</p>
+              <div class="math-block">
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                (<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>)(<i>y</i><sub><i>i</i></sub> &minus; <span class="bar"><i>y</i></span>)
+                &nbsp;=&nbsp; <i>b</i>
+                <span class="op-stack"><span class="op-top"><i>n</i></span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>i</i>=1</span></span>
+                (<i>x</i><sub><i>i</i></sub> &minus; <span class="bar"><i>x</i></span>)&sup2;
+                &nbsp;&rArr;&nbsp;
+                <i>b</i><sub><i>yx</i></sub> &nbsp;=&nbsp;
+                <span class="frac"><span class="num"><i>S</i><sub><i>xy</i></sub></span><span class="den"><i>S</i><sub><i>xx</i></sub></span></span>
+                &nbsp;=&nbsp;
+                <span class="frac"><span class="num">Cov(<i>X</i>, <i>Y</i>)</span><span class="den">Var(<i>X</i>)</span></span>
+              </div>
+              <p>Because the Hessian matrix of <span class="m"><i>S</i>(<i>a</i>, <i>b</i>)</span> has determinant <span class="m">4<i>n</i><i>S</i><sub><i>xx</i></sub> &gt; 0</span> (whenever <span class="m">Var(<i>X</i>) &gt; 0</span>) and <span class="m">&part;&sup2;<i>S</i>/&part;<i>a</i>&sup2; = 2<i>n</i> &gt; 0</span>, this critical point is the unique global minimum.</p>
+            </div>
+
+            <div class="step-card">
+              <span class="step-badge emerald">Step 4 &mdash; By Symmetry: Regression of X on Y</span>
+              <h3 class="step-title">Minimizing Horizontal Squared Errors</h3>
+              <p>Exchanging the roles of <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span> to minimize <span class="m">&Sigma;(<i>x</i><sub><i>i</i></sub> &minus; <i>a</i><sub><i>xy</i></sub> &minus; <i>b</i><sub><i>xy</i></sub><i>y</i><sub><i>i</i></sub>)&sup2;</span> immediately yields:</p>
+              <div class="math-block emerald">
+                <i>b</i><sub><i>xy</i></sub> &nbsp;=&nbsp;
+                <span class="frac"><span class="num"><i>S</i><sub><i>xy</i></sub></span><span class="den"><i>S</i><sub><i>yy</i></sub></span></span>
+                &nbsp;=&nbsp;
+                <span class="frac"><span class="num">Cov(<i>X</i>, <i>Y</i>)</span><span class="den">Var(<i>Y</i>)</span></span>
+                &nbsp;&nbsp;&nbsp;and&nbsp;&nbsp;&nbsp;
+                <i>a</i><sub><i>xy</i></sub> &nbsp;=&nbsp; <span class="bar"><i>x</i></span> &minus; <i>b</i><sub><i>xy</i></sub><span class="bar"><i>y</i></span>
+              </div>
+            </div>
+
+            <div class="step-card">
+              <span class="step-badge" style="background:var(--amber-soft); color:var(--amber-dark);">Step 5 &mdash; The Geometric Mean Identity</span>
+              <h3 class="step-title">Proving r = &plusmn;&radic;(b<sub>yx</sub> &middot; b<sub>xy</sub>)</h3>
+              <p>Multiplying the two regression coefficients together connects them directly to the Pearson correlation coefficient:</p>
+              <div class="math-block amber">
+                <i>b</i><sub><i>yx</i></sub> &middot; <i>b</i><sub><i>xy</i></sub>
+                &nbsp;=&nbsp;
+                <span class="frac"><span class="num">Cov(<i>X</i>, <i>Y</i>)</span><span class="den">Var(<i>X</i>)</span></span>
+                &middot;
+                <span class="frac"><span class="num">Cov(<i>X</i>, <i>Y</i>)</span><span class="den">Var(<i>Y</i>)</span></span>
+                &nbsp;=&nbsp;
+                <span class="frac"><span class="num">Cov(<i>X</i>, <i>Y</i>)&sup2;</span><span class="den">Var(<i>X</i>)&thinsp;Var(<i>Y</i>)</span></span>
+                &nbsp;=&nbsp; <i>r</i>&sup2;
+              </div>
+              <p>
+                Since variances are strictly positive, <span class="m"><i>b</i><sub><i>yx</i></sub></span>, <span class="m"><i>b</i><sub><i>xy</i></sub></span>, and <span class="m"><i>r</i></span> all share the exact same algebraic sign as <span class="m">Cov(<i>X</i>, <i>Y</i>)</span>. Taking the signed square root gives:
+              </p>
+              <div class="math-block amber">
+                <i>r</i> &nbsp;=&nbsp; sgn(<i>b</i><sub><i>yx</i></sub>)&thinsp;
+                <span class="sqrt"><span class="sqrt-rad">&radic;</span><span class="sqrt-body"><i>b</i><sub><i>yx</i></sub> &middot; <i>b</i><sub><i>xy</i></sub></span></span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 3: Proof — Independence Implies Uncorrelation
+         ==================================================================== -->
+    <section id="tab-proof" class="tab-panel" role="tabpanel">
+      <div class="article-layout">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <div class="section-eyebrow emerald">Formal Theorem &amp; Proof</div>
+              <h2 class="article-h2" style="margin-bottom:0;">Theorem: Statistical Independence Implies Uncorrelation</h2>
+            </div>
+            <div class="segmented-control" role="group" aria-label="Choose continuous or discrete proof">
+              <button class="seg-btn active" data-proof-mode="continuous">Continuous Case</button>
+              <button class="seg-btn" data-proof-mode="discrete">Discrete Case</button>
+            </div>
+          </div>
+
+          <p style="color:var(--text-secondary); margin-top:0.25rem;">
+            <strong>Statement:</strong> Let <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span> be two statistically independent random variables with finite, non-zero variances (<span class="m">0 &lt; <i>&sigma;</i><sub><i>X</i></sub>&sup2;, <i>&sigma;</i><sub><i>Y</i></sub>&sup2; &lt; &infin;</span>). Then their covariance and correlation coefficient are both zero: <span class="m">Cov(<i>X</i>, <i>Y</i>) = 0</span> and <span class="m"><i>&rho;</i><sub><i>X</i>,<i>Y</i></sub> = 0</span>.
+          </p>
+
+          <!-- Continuous Proof Variant -->
+          <div id="proofContinuous" class="step-list">
+            <div class="step-card">
+              <span class="step-badge emerald">Step 1 &mdash; Definition of Independence (Continuous)</span>
+              <p>Because <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span> are independent continuous random variables, their joint probability density function factors into the product of their marginal densities for all <span class="m">(<i>x</i>, <i>y</i>) &isin; &#8477;&sup2;</span>:</p>
+              <div class="math-block emerald">
+                <i>f</i><sub><i>X</i>,<i>Y</i></sub>(<i>x</i>, <i>y</i>) &nbsp;=&nbsp; <i>f</i><sub><i>X</i></sub>(<i>x</i>) &middot; <i>f</i><sub><i>Y</i></sub>(<i>y</i>)
+              </div>
+            </div>
+
+            <div class="step-card">
+              <span class="step-badge emerald">Step 2 &mdash; Factorization of E[XY]</span>
+              <p>By the definition of expectation for a function of two continuous random variables, and applying Fubini&rsquo;s theorem (justified because finite variances imply <span class="m"><i>E</i>[|<i>X</i>|], <i>E</i>[|<i>Y</i>|] &lt; &infin;</span>):</p>
+              <div class="math-block emerald">
+                <i>E</i>[<i>XY</i>] &nbsp;=&nbsp;
+                <span class="op-stack"><span class="op-top">&infin;</span><span class="op-sym">&int;</span><span class="op-bot">&minus;&infin;</span></span>
+                <span class="op-stack"><span class="op-top">&infin;</span><span class="op-sym">&int;</span><span class="op-bot">&minus;&infin;</span></span>
+                <i>x</i><i>y</i>&thinsp;<i>f</i><sub><i>X</i>,<i>Y</i></sub>(<i>x</i>, <i>y</i>)&thinsp;<i>dx</i>&thinsp;<i>dy</i>
+                &nbsp;=&nbsp;
+                <span class="op-stack"><span class="op-top">&infin;</span><span class="op-sym">&int;</span><span class="op-bot">&minus;&infin;</span></span>
+                <span class="op-stack"><span class="op-top">&infin;</span><span class="op-sym">&int;</span><span class="op-bot">&minus;&infin;</span></span>
+                <i>x</i>&thinsp;<i>f</i><sub><i>X</i></sub>(<i>x</i>) &middot; <i>y</i>&thinsp;<i>f</i><sub><i>Y</i></sub>(<i>y</i>)&thinsp;<i>dx</i>&thinsp;<i>dy</i>
+              </div>
+              <p>Separating the iterated integrals into the product of two single-variable integrals gives:</p>
+              <div class="math-block emerald">
+                <i>E</i>[<i>XY</i>] &nbsp;=&nbsp;
+                <big>(</big>
+                <span class="op-stack"><span class="op-top">&infin;</span><span class="op-sym">&int;</span><span class="op-bot">&minus;&infin;</span></span>
+                <i>x</i>&thinsp;<i>f</i><sub><i>X</i></sub>(<i>x</i>)&thinsp;<i>dx</i>
+                <big>)</big>
+                &middot;
+                <big>(</big>
+                <span class="op-stack"><span class="op-top">&infin;</span><span class="op-sym">&int;</span><span class="op-bot">&minus;&infin;</span></span>
+                <i>y</i>&thinsp;<i>f</i><sub><i>Y</i></sub>(<i>y</i>)&thinsp;<i>dy</i>
+                <big>)</big>
+                &nbsp;=&nbsp; <i>E</i>[<i>X</i>]&thinsp;<i>E</i>[<i>Y</i>]
+              </div>
+            </div>
+          </div>
+
+          <!-- Discrete Proof Variant -->
+          <div id="proofDiscrete" class="step-list" style="display:none;">
+            <div class="step-card">
+              <span class="step-badge emerald">Step 1 &mdash; Definition of Independence (Discrete)</span>
+              <p>Because <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span> are independent discrete random variables, their joint probability mass function factors into the product of their marginal probabilities for all <span class="m">(<i>x</i>, <i>y</i>)</span> in their support:</p>
+              <div class="math-block emerald">
+                <i>P</i>(<i>X</i> = <i>x</i>, <i>Y</i> = <i>y</i>) &nbsp;=&nbsp; <i>P</i>(<i>X</i> = <i>x</i>) &middot; <i>P</i>(<i>Y</i> = <i>y</i>)
+              </div>
+            </div>
+
+            <div class="step-card">
+              <span class="step-badge emerald">Step 2 &mdash; Factorization of E[XY]</span>
+              <p>By the definition of expectation for discrete random variables (with absolute convergence guaranteed by finite variances):</p>
+              <div class="math-block emerald">
+                <i>E</i>[<i>XY</i>] &nbsp;=&nbsp;
+                <span class="op-stack"><span class="op-top">&nbsp;</span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>x</i></span></span>
+                <span class="op-stack"><span class="op-top">&nbsp;</span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>y</i></span></span>
+                <i>x</i><i>y</i>&thinsp;<i>P</i>(<i>X</i> = <i>x</i>, <i>Y</i> = <i>y</i>)
+                &nbsp;=&nbsp;
+                <span class="op-stack"><span class="op-top">&nbsp;</span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>x</i></span></span>
+                <span class="op-stack"><span class="op-top">&nbsp;</span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>y</i></span></span>
+                <i>x</i>&thinsp;<i>P</i>(<i>X</i> = <i>x</i>) &middot; <i>y</i>&thinsp;<i>P</i>(<i>Y</i> = <i>y</i>)
+              </div>
+              <p>Factoring the <span class="m"><i>x</i></span>-terms outside the inner sum over <span class="m"><i>y</i></span> yields:</p>
+              <div class="math-block emerald">
+                <i>E</i>[<i>XY</i>] &nbsp;=&nbsp;
+                <big>(</big>
+                <span class="op-stack"><span class="op-top">&nbsp;</span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>x</i></span></span>
+                <i>x</i>&thinsp;<i>P</i>(<i>X</i> = <i>x</i>)
+                <big>)</big>
+                &middot;
+                <big>(</big>
+                <span class="op-stack"><span class="op-top">&nbsp;</span><span class="op-sym">&Sigma;</span><span class="op-bot"><i>y</i></span></span>
+                <i>y</i>&thinsp;<i>P</i>(<i>Y</i> = <i>y</i>)
+                <big>)</big>
+                &nbsp;=&nbsp; <i>E</i>[<i>X</i>]&thinsp;<i>E</i>[<i>Y</i>]
+              </div>
+            </div>
+          </div>
+
+          <!-- Shared Steps 3 & 4 -->
+          <div class="step-list" style="margin-top:1rem;">
+            <div class="step-card">
+              <span class="step-badge emerald">Step 3 &mdash; Covariance Vanishes</span>
+              <p>Using the algebraic identity for covariance and substituting <span class="m"><i>E</i>[<i>XY</i>] = <i>E</i>[<i>X</i>]<i>E</i>[<i>Y</i>]</span>:</p>
+              <div class="math-block emerald">
+                Cov(<i>X</i>, <i>Y</i>) &nbsp;=&nbsp; <i>E</i>[(<i>X</i> &minus; <i>E</i>[<i>X</i>])(<i>Y</i> &minus; <i>E</i>[<i>Y</i>])] &nbsp;=&nbsp; <i>E</i>[<i>XY</i>] &minus; <i>E</i>[<i>X</i>]<i>E</i>[<i>Y</i>] &nbsp;=&nbsp; 0
+              </div>
+            </div>
+
+            <div class="step-card" style="overflow:hidden;">
+              <span class="step-badge emerald">Step 4 &mdash; Correlation Coefficient Vanishes</span>
+              <p>Since <span class="m">0 &lt; <i>&sigma;</i><sub><i>X</i></sub>, <i>&sigma;</i><sub><i>Y</i></sub> &lt; &infin;</span>, dividing by the product of the standard deviations is well-defined and gives:</p>
+              <div class="math-block emerald">
+                <i>&rho;</i><sub><i>X</i>,<i>Y</i></sub> &nbsp;=&nbsp;
+                <span class="frac"><span class="num">Cov(<i>X</i>, <i>Y</i>)</span><span class="den"><i>&sigma;</i><sub><i>X</i></sub><i>&sigma;</i><sub><i>Y</i></sub></span></span>
+                &nbsp;=&nbsp;
+                <span class="frac"><span class="num">0</span><span class="den"><i>&sigma;</i><sub><i>X</i></sub><i>&sigma;</i><sub><i>Y</i></sub></span></span>
+                &nbsp;=&nbsp; 0
+              </div>
+              <span class="qed-tag">Q.E.D. &#9632;</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Counterexample Card: Converse is False -->
+        <article class="card">
+          <div class="section-eyebrow amber">Important Remark &amp; Counterexample</div>
+          <h2 class="article-h2">The Converse Is False: Uncorrelation Does <em>Not</em> Imply Independence</h2>
+
+          <div class="callout-box">
+            <p style="margin:0; color:var(--text-primary); font-size:0.94rem;">
+              <strong>Key Insight:</strong> Zero correlation (<span class="m"><i>&rho;</i><sub><i>X</i>,<i>Y</i></sub> = 0</span>) only means there is <em>no linear relationship</em> between <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span>. Two variables can be completely deterministically dependent in a nonlinear way and still have exact correlation <span class="m">0</span>.
+            </p>
+          </div>
+
+          <p style="color:var(--text-secondary); margin-top:1rem;">
+            <strong>Classic Counterexample:</strong> Let <span class="m"><i>X</i></span> be uniformly distributed on <span class="m">{&minus;2, &minus;1, 0, 1, 2}</span> (each value with probability <span class="m">1/5</span>), and define <span class="m"><i>Y</i> = <i>X</i>&sup2;</span>.
+          </p>
+
+          <table class="data-table" aria-label="Counterexample table for Y equals X squared">
+            <thead>
+              <tr>
+                <th><i>x</i></th>
+                <th><i>y</i> = <i>x</i>&sup2;</th>
+                <th><i>P</i>(<i>X</i> = <i>x</i>)</th>
+                <th><i>x</i> &middot; <i>y</i> = <i>x</i>&sup3;</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>&minus;2</td><td>4</td><td>1/5</td><td>&minus;8</td></tr>
+              <tr><td>&minus;1</td><td>1</td><td>1/5</td><td>&minus;1</td></tr>
+              <tr><td>0</td><td>0</td><td>1/5</td><td>0</td></tr>
+              <tr><td>1</td><td>1</td><td>1/5</td><td>1</td></tr>
+              <tr><td>2</td><td>4</td><td>1/5</td><td>8</td></tr>
+            </tbody>
+          </table>
+
+          <div class="math-block amber">
+            <i>E</i>[<i>X</i>] = 0, &nbsp;&nbsp;
+            <i>E</i>[<i>XY</i>] = <i>E</i>[<i>X</i>&sup3;] =
+            <span class="frac"><span class="num">&minus;8 &minus; 1 + 0 + 1 + 8</span><span class="den">5</span></span>
+            = 0
+            &nbsp;&rArr;&nbsp;
+            Cov(<i>X</i>, <i>Y</i>) = <i>E</i>[<i>XY</i>] &minus; <i>E</i>[<i>X</i>]<i>E</i>[<i>Y</i>] = 0
+            &nbsp;&rArr;&nbsp;
+            <i>&rho;</i><sub><i>X</i>,<i>Y</i></sub> = 0
+          </div>
+
+          <p style="color:var(--text-secondary);">
+            Yet <span class="m"><i>X</i></span> and <span class="m"><i>Y</i></span> are strongly <strong>dependent</strong>: knowing <span class="m"><i>X</i> = 2</span> determines <span class="m"><i>Y</i> = 4</span> with certainty, so <span class="m"><i>P</i>(<i>Y</i> = 4 | <i>X</i> = 2) = 1 &ne; <i>P</i>(<i>Y</i> = 4) = 2/5</span>.
+          </p>
+
+          <div style="margin-top:1rem;">
+            <button id="btnLoadCounterexample" class="btn btn-emerald">
+              Load Y = X&sup2; Counterexample into Interactive Lab &rarr;
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* ==========================================================================
+       Correlation, Dual Linear Regression & Independence — Application Logic
+       ========================================================================== */
+    (function () {
+      "use strict";
+
+      // ------------------------------------------------------------------------
+      // Preset Datasets
+      // ------------------------------------------------------------------------
+      const PRESETS = {
+        strongPos: [
+          { x: 1.0, y: 2.2 },
+          { x: 2.1, y: 3.8 },
+          { x: 3.0, y: 4.5 },
+          { x: 4.2, y: 6.4 },
+          { x: 5.0, y: 7.1 },
+          { x: 6.1, y: 8.6 },
+          { x: 7.2, y: 9.7 },
+          { x: 8.0, y: 11.2 },
+          { x: 9.0, y: 12.1 }
+        ],
+        strongNeg: [
+          { x: 1.0, y: 11.4 },
+          { x: 2.0, y: 9.8 },
+          { x: 3.2, y: 8.9 },
+          { x: 4.1, y: 7.2 },
+          { x: 5.2, y: 6.5 },
+          { x: 6.0, y: 5.1 },
+          { x: 7.3, y: 3.9 },
+          { x: 8.1, y: 2.4 },
+          { x: 9.0, y: 1.5 }
+        ],
+        moderate: [
+          { x: 1.2, y: 3.5 },
+          { x: 2.0, y: 6.2 },
+          { x: 2.8, y: 2.9 },
+          { x: 3.9, y: 5.8 },
+          { x: 4.7, y: 7.9 },
+          { x: 5.5, y: 4.6 },
+          { x: 6.4, y: 8.5 },
+          { x: 7.1, y: 6.1 },
+          { x: 8.2, y: 9.8 },
+          { x: 8.9, y: 7.4 }
+        ],
+        perfect: [
+          { x: 1, y: 3 },
+          { x: 2, y: 5 },
+          { x: 3, y: 7 },
+          { x: 4, y: 9 },
+          { x: 5, y: 11 },
+          { x: 6, y: 13 }
+        ],
+        uncorrelated: [
+          { x: 2, y: 8 },
+          { x: 2, y: 2 },
+          { x: 5, y: 9 },
+          { x: 5, y: 5 },
+          { x: 5, y: 1 },
+          { x: 8, y: 8 },
+          { x: 8, y: 2 },
+          { x: 3.5, y: 6.5 },
+          { x: 6.5, y: 3.5 },
+          { x: 3.5, y: 3.5 },
+          { x: 6.5, y: 6.5 }
+        ],
+        parabola: [
+          { x: -2, y: 4 },
+          { x: -1, y: 1 },
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+          { x: 2, y: 4 }
+        ]
+      };
+
+      // ------------------------------------------------------------------------
+      // Application State
+      // ------------------------------------------------------------------------
+      let points = PRESETS.strongPos.map(p => ({ ...p }));
+      let bounds = { xMin: 0, xMax: 10, yMin: 0, yMax: 14 };
+      let showVertResiduals = true;
+      let showHorizResiduals = false;
+
+      // Pointer interaction state
+      let draggingIndex = -1;
+      let hoveredIndex = -1;
+      let pointerDownPos = null;
+      let hasDragged = false;
+
+      // Canvas layout padding (CSS pixels)
+      const PAD = { top: 24, right: 26, bottom: 42, left: 52 };
+
+      // ------------------------------------------------------------------------
+      // DOM References
+      // ------------------------------------------------------------------------
+      const canvas = document.getElementById("scatterCanvas");
+      const ctx = canvas.getContext("2d");
+      const coordsEl = document.getElementById("canvasCoords");
+      const hudCount = document.getElementById("hudCount");
+      const hudAngle = document.getElementById("hudAngle");
+
+      const datasetInput = document.getElementById("datasetInput");
+      const datasetStatus = document.getElementById("datasetStatus");
+      const toggleVertRes = document.getElementById("toggleVertRes");
+      const toggleHorizRes = document.getElementById("toggleHorizRes");
+
+      // Stats & Verification DOM
+      const verifyBadge = document.getElementById("verifyBadge");
+      const verifyDetail = document.getElementById("verifyDetail");
+      const valR = document.getElementById("valR");
+      const valGeom = document.getElementById("valGeom");
+      const valR2 = document.getElementById("valR2");
+      const valProd = document.getElementById("valProd");
+
+      const eqYX = document.getElementById("eqYX");
+      const eqXY = document.getElementById("eqXY");
+      const valByx = document.getElementById("valByx");
+      const valAyx = document.getElementById("valAyx");
+      const valBxy = document.getElementById("valBxy");
+      const valAxy = document.getElementById("valAxy");
+
+      const stN = document.getElementById("stN");
+      const stMeanX = document.getElementById("stMeanX");
+      const stMeanY = document.getElementById("stMeanY");
+      const stSxx = document.getElementById("stSxx");
+      const stSyy = document.getElementById("stSyy");
+      const stSxy = document.getElementById("stSxy");
+      const stCov = document.getElementById("stCov");
+      const stSx = document.getElementById("stSx");
+      const stSy = document.getElementById("stSy");
+
+      // ------------------------------------------------------------------------
+      // Statistical Computations
+      // ------------------------------------------------------------------------
+      function computeStatistics(pts) {
+        const n = pts.length;
+        if (n === 0) {
+          return { n: 0 };
+        }
+
+        let sumX = 0, sumY = 0;
+        for (let i = 0; i < n; i++) {
+          sumX += pts[i].x;
+          sumY += pts[i].y;
+        }
+        const meanX = sumX / n;
+        const meanY = sumY / n;
+
+        let Sxx = 0, Syy = 0, Sxy = 0;
+        for (let i = 0; i < n; i++) {
+          const dx = pts[i].x - meanX;
+          const dy = pts[i].y - meanY;
+          Sxx += dx * dx;
+          Syy += dy * dy;
+          Sxy += dx * dy;
+        }
+
+        // Guard tiny floating-point noise around zero
+        const EPS = 1e-12;
+        if (Math.abs(Sxy) < EPS) Sxy = 0;
+
+        const cov = n > 1 ? Sxy / (n - 1) : NaN;
+        const sx = n > 1 ? Math.sqrt(Sxx / (n - 1)) : NaN;
+        const sy = n > 1 ? Math.sqrt(Syy / (n - 1)) : NaN;
+
+        const hasVarX = Sxx > EPS;
+        const hasVarY = Syy > EPS;
+
+        const byx = hasVarX ? Sxy / Sxx : NaN;
+        const ayx = hasVarX ? meanY - byx * meanX : NaN;
+
+        const bxy = hasVarY ? Sxy / Syy : NaN;
+        const axy = hasVarY ? meanX - bxy * meanY : NaN;
+
+        let r = NaN;
+        let r2 = NaN;
+        let prod = NaN;
+        let geomMean = NaN;
+        let angleDeg = NaN;
+
+        if (hasVarX && hasVarY) {
+          r = Sxy / Math.sqrt(Sxx * Syy);
+          // Clamp strictly to [-1, 1] against 1.0000000000000002 rounding
+          if (r > 1) r = 1;
+          if (r < -1) r = -1;
+          r2 = r * r;
+          prod = byx * bxy;
+          const safeProd = Math.max(0, prod);
+          const sign = byx === 0 ? 0 : (byx > 0 ? 1 : -1);
+          geomMean = sign * Math.sqrt(safeProd);
+
+          // Acute angle between Y-on-X (direction [1, byx]) and X-on-Y (direction [bxy, 1])
+          const dot = Math.abs(1 * bxy + byx * 1);
+          const mag = Math.sqrt(1 + byx * byx) * Math.sqrt(bxy * bxy + 1);
+          const cosTheta = Math.min(1, Math.max(-1, dot / mag));
+          angleDeg = Math.acos(cosTheta) * (180 / Math.PI);
+        }
+
+        return {
+          n, meanX, meanY, Sxx, Syy, Sxy,
+          cov, sx, sy,
+          hasVarX, hasVarY,
+          byx, ayx, bxy, axy,
+          r, r2, prod, geomMean, angleDeg
+        };
+      }
+
+      // ------------------------------------------------------------------------
+      // Formatting Helpers
+      // ------------------------------------------------------------------------
+      function fmt(val, digits = 4) {
+        if (val === undefined || val === null || Number.isNaN(val) || !Number.isFinite(val)) {
+          return "—";
+        }
+        const cleaned = Math.abs(val) < 1e-12 ? 0 : val;
+        return cleaned.toFixed(digits);
+      }
+
+      function fmtSignedEq(lhs, intercept, slope, rhsVar) {
+        if (Number.isNaN(intercept) || Number.isNaN(slope)) {
+          return "Undefined (zero variance)";
+        }
+        const a = Math.abs(intercept) < 1e-12 ? 0 : intercept;
+        const b = Math.abs(slope) < 1e-12 ? 0 : slope;
+        const sign = b >= 0 ? "+" : "−";
+        return `${lhs} = ${a.toFixed(4)} ${sign} ${Math.abs(b).toFixed(4)}·${rhsVar}`;
+      }
+
+      function showStatus(msg, type = "info") {
+        datasetStatus.textContent = msg;
+        datasetStatus.className = `status-msg show ${type}`;
+      }
+
+      function clearStatus() {
+        datasetStatus.className = "status-msg";
+      }
+
+      // ------------------------------------------------------------------------
+      // Coordinate Bounds & Nice Ticks
+      // ------------------------------------------------------------------------
+      function autoFitBounds() {
+        if (points.length === 0) {
+          bounds = { xMin: -5, xMax: 5, yMin: -5, yMax: 5 };
+          return;
+        }
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of points) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const spanX = maxX - minX;
+        const spanY = maxY - minY;
+        const padX = spanX < 1e-6 ? 2.5 : spanX * 0.2;
+        const padY = spanY < 1e-6 ? 2.5 : spanY * 0.2;
+        bounds = {
+          xMin: minX - padX,
+          xMax: maxX + padX,
+          yMin: minY - padY,
+          yMax: maxY + padY
+        };
+      }
+
+      function niceStep(range, targetTicks) {
+        const rough = range / targetTicks;
+        const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+        const norm = rough / pow10;
+        let nice;
+        if (norm < 1.5) nice = 1;
+        else if (norm < 3) nice = 2;
+        else if (norm < 7) nice = 5;
+        else nice = 10;
+        return nice * pow10;
+      }
+
+      function formatTick(val) {
+        if (Math.abs(val) < 1e-10) return "0";
+        if (Math.abs(val) >= 1000 || Math.abs(val) < 0.01) return val.toExponential(1);
+        return parseFloat(val.toFixed(3)).toString();
+      }
+
+      // World <-> Canvas pixel conversions (in CSS pixels)
+      function getPlotRect() {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          width: rect.width,
+          height: rect.height,
+          x0: PAD.left,
+          y0: PAD.top,
+          pw: Math.max(10, rect.width - PAD.left - PAD.right),
+          ph: Math.max(10, rect.height - PAD.top - PAD.bottom)
+        };
+      }
+
+      function worldToCanvas(wx, wy, pr) {
+        const cx = pr.x0 + ((wx - bounds.xMin) / (bounds.xMax - bounds.xMin)) * pr.pw;
+        const cy = pr.y0 + ((bounds.yMax - wy) / (bounds.yMax - bounds.yMin)) * pr.ph;
+        return { x: cx, y: cy };
+      }
+
+      function canvasToWorld(cx, cy, pr) {
+        const wx = bounds.xMin + ((cx - pr.x0) / pr.pw) * (bounds.xMax - bounds.xMin);
+        const wy = bounds.yMax - ((cy - pr.y0) / pr.ph) * (bounds.yMax - bounds.yMin);
+        return { x: wx, y: wy };
+      }
+
+      // ------------------------------------------------------------------------
+      // Canvas Rendering
+      // ------------------------------------------------------------------------
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function renderAll(syncTextarea = true) {
+        const stats = computeStatistics(points);
+        updateStatsUI(stats);
+        if (syncTextarea) {
+          syncDatasetTextarea();
+        }
+        drawPlot(stats);
+      }
+
+      function drawPlot(stats) {
+        resizeCanvas();
+        const pr = getPlotRect();
+        ctx.clearRect(0, 0, pr.width, pr.height);
+
+        // Plot background
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, pr.width, pr.height);
+
+        // Gridlines & Axis Ticks
+        const stepX = niceStep(bounds.xMax - bounds.xMin, 7);
+        const stepY = niceStep(bounds.yMax - bounds.yMin, 6);
+
+        const startX = Math.ceil(bounds.xMin / stepX) * stepX;
+        const startY = Math.ceil(bounds.yMin / stepY) * stepY;
+
+        ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.lineWidth = 1;
+
+        // Vertical gridlines
+        for (let x = startX; x <= bounds.xMax + stepX * 0.001; x += stepX) {
+          const pos = worldToCanvas(x, bounds.yMin, pr);
+          const isZero = Math.abs(x) < stepX * 1e-6;
+          ctx.strokeStyle = isZero ? "#94a3b8" : "#e2e8f0";
+          ctx.lineWidth = isZero ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.moveTo(pos.x, pr.y0);
+          ctx.lineTo(pos.x, pr.y0 + pr.ph);
+          ctx.stroke();
+
+          ctx.fillStyle = "#475569";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(formatTick(x), pos.x, pr.y0 + pr.ph + 7);
+        }
+
+        // Horizontal gridlines
+        for (let y = startY; y <= bounds.yMax + stepY * 0.001; y += stepY) {
+          const pos = worldToCanvas(bounds.xMin, y, pr);
+          const isZero = Math.abs(y) < stepY * 1e-6;
+          ctx.strokeStyle = isZero ? "#94a3b8" : "#e2e8f0";
+          ctx.lineWidth = isZero ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.moveTo(pr.x0, pos.y);
+          ctx.lineTo(pr.x0 + pr.pw, pos.y);
+          ctx.stroke();
+
+          ctx.fillStyle = "#475569";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.fillText(formatTick(y), pr.x0 - 8, pos.y);
+        }
+
+        // Plot border
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(pr.x0, pr.y0, pr.pw, pr.ph);
+
+        // Axis titles
+        ctx.fillStyle = "#334155";
+        ctx.font = "600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("X", pr.x0 + pr.pw / 2, pr.height - 4);
+
+        ctx.save();
+        ctx.translate(14, pr.y0 + pr.ph / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("Y", 0, 0);
+        ctx.restore();
+
+        // Clip inside plot area for lines, residuals, and points
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pr.x0, pr.y0, pr.pw, pr.ph);
+        ctx.clip();
+
+        // 1. Vertical Residuals (Y on X)
+        if (showVertResiduals && stats.hasVarX) {
+          ctx.strokeStyle = "rgba(79, 70, 229, 0.38)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 3]);
+          for (const p of points) {
+            const yHat = stats.ayx + stats.byx * p.x;
+            const c1 = worldToCanvas(p.x, p.y, pr);
+            const c2 = worldToCanvas(p.x, yHat, pr);
+            ctx.beginPath();
+            ctx.moveTo(c1.x, c1.y);
+            ctx.lineTo(c2.x, c2.y);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        // 2. Horizontal Residuals (X on Y)
+        if (showHorizResiduals && stats.hasVarY) {
+          ctx.strokeStyle = "rgba(5, 150, 105, 0.42)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 3]);
+          for (const p of points) {
+            const xHat = stats.axy + stats.bxy * p.y;
+            const c1 = worldToCanvas(p.x, p.y, pr);
+            const c2 = worldToCanvas(xHat, p.y, pr);
+            ctx.beginPath();
+            ctx.moveTo(c1.x, c1.y);
+            ctx.lineTo(c2.x, c2.y);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        // 3. Regression Line: Y on X (solid indigo)
+        if (stats.hasVarX) {
+          const p1 = worldToCanvas(bounds.xMin, stats.ayx + stats.byx * bounds.xMin, pr);
+          const p2 = worldToCanvas(bounds.xMax, stats.ayx + stats.byx * bounds.xMax, pr);
+          ctx.strokeStyle = "#4f46e5";
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+
+        // 4. Regression Line: X on Y (dashed emerald)
+        // Evaluate x = axy + bxy * y at yMin and yMax (handles bxy = 0 cleanly!)
+        if (stats.hasVarY) {
+          const p1 = worldToCanvas(stats.axy + stats.bxy * bounds.yMin, bounds.yMin, pr);
+          const p2 = worldToCanvas(stats.axy + stats.bxy * bounds.yMax, bounds.yMax, pr);
+          ctx.strokeStyle = "#059669";
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([8, 5]);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // 5. Data Points
+        for (let i = 0; i < points.length; i++) {
+          const c = worldToCanvas(points[i].x, points[i].y, pr);
+          const isActive = i === draggingIndex || i === hoveredIndex;
+
+          if (isActive) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, 11, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(79, 70, 229, 0.16)";
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, isActive ? 6.5 : 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = isActive ? "#4f46e5" : "#1e293b";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+        }
+
+        // 6. Centroid (x̄, ȳ)
+        if (stats.n >= 1) {
+          const cc = worldToCanvas(stats.meanX, stats.meanY, pr);
+
+          // Crosshair lines
+          ctx.strokeStyle = "rgba(217, 119, 6, 0.55)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cc.x - 12, cc.y);
+          ctx.lineTo(cc.x + 12, cc.y);
+          ctx.moveTo(cc.x, cc.y - 12);
+          ctx.lineTo(cc.x, cc.y + 12);
+          ctx.stroke();
+
+          // Amber diamond
+          ctx.save();
+          ctx.translate(cc.x, cc.y);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = "#f59e0b";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.fillRect(-5.5, -5.5, 11, 11);
+          ctx.strokeRect(-5.5, -5.5, 11, 11);
+          ctx.restore();
+
+          // Centroid label
+          ctx.font = "700 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+          const label = `(${stats.meanX.toFixed(2)}, ${stats.meanY.toFixed(2)})`;
+          const tw = ctx.measureText(label).width;
+          const lx = Math.min(pr.x0 + pr.pw - tw - 12, Math.max(pr.x0 + 6, cc.x + 10));
+          const ly = Math.max(pr.y0 + 18, cc.y - 12);
+
+          ctx.fillStyle = "rgba(255, 251, 235, 0.94)";
+          ctx.strokeStyle = "#fcd34d";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(lx - 4, ly - 13, tw + 8, 17, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#92400e";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(label, lx, ly + 1);
+        }
+
+        ctx.restore();
+      }
+
+      // ------------------------------------------------------------------------
+      // Update Statistics & Verification UI
+      // ------------------------------------------------------------------------
+      function updateStatsUI(s) {
+        hudCount.textContent = `n = ${s.n}`;
+        hudAngle.innerHTML = Number.isFinite(s.angleDeg)
+          ? `Angle &theta;: ${s.angleDeg.toFixed(2)}&deg;`
+          : `Angle &theta;: &mdash;`;
+
+        stN.textContent = s.n;
+        stMeanX.textContent = fmt(s.meanX);
+        stMeanY.textContent = fmt(s.meanY);
+        stSxx.textContent = fmt(s.Sxx);
+        stSyy.textContent = fmt(s.Syy);
+        stSxy.textContent = fmt(s.Sxy);
+        stCov.textContent = fmt(s.cov);
+        stSx.textContent = fmt(s.sx);
+        stSy.textContent = fmt(s.sy);
+
+        valByx.textContent = fmt(s.byx);
+        valAyx.textContent = fmt(s.ayx);
+        valBxy.textContent = fmt(s.bxy);
+        valAxy.textContent = fmt(s.axy);
+
+        eqYX.textContent = s.n >= 2 ? fmtSignedEq("ŷ", s.ayx, s.byx, "x") : "Add at least 2 points";
+        eqXY.textContent = s.n >= 2 ? fmtSignedEq("x̂", s.axy, s.bxy, "y") : "Add at least 2 points";
+
+        if (s.n < 2) {
+          valR.textContent = "—";
+          valGeom.textContent = "—";
+          valR2.textContent = "—";
+          valProd.textContent = "—";
+          verifyBadge.className = "verify-badge warn";
+          verifyBadge.textContent = "Need ≥ 2 points";
+          verifyDetail.textContent = "Add at least 2 points with non-zero variance in X and Y.";
+          return;
+        }
+
+        if (!s.hasVarX || !s.hasVarY) {
+          valR.textContent = "Undefined";
+          valGeom.textContent = "Undefined";
+          valR2.textContent = "—";
+          valProd.textContent = "—";
+          verifyBadge.className = "verify-badge warn";
+          verifyBadge.textContent = "Zero Variance";
+          verifyDetail.textContent = !s.hasVarX && !s.hasVarY
+            ? "All points are identical (Var(X) = 0, Var(Y) = 0)."
+            : !s.hasVarX
+              ? "All X values are identical (Var(X) = 0), so b_yx and r are undefined."
+              : "All Y values are identical (Var(Y) = 0), so b_xy and r are undefined.";
+          return;
+        }
+
+        valR.textContent = fmt(s.r, 8);
+        valGeom.textContent = fmt(s.geomMean, 8);
+        valR2.textContent = fmt(s.r2, 8);
+        valProd.textContent = fmt(s.prod, 8);
+
+        const diff = Math.abs(s.r - s.geomMean);
+        const passed = diff < 1e-12;
+        verifyBadge.className = `verify-badge ${passed ? "pass" : "warn"}`;
+        verifyBadge.textContent = passed
+          ? "Verified: |r − geom_mean| < 1e-12"
+          : `Diff: ${diff.toExponential(2)}`;
+        verifyDetail.textContent = `|r − geom_mean| = ${diff.toExponential(2)}   |   |r² − (b_yx·b_xy)| = ${Math.abs(s.r2 - s.prod).toExponential(2)}`;
+      }
+
+      // ------------------------------------------------------------------------
+      // Dataset Textarea Sync & Parsing
+      // ------------------------------------------------------------------------
+      function syncDatasetTextarea() {
+        datasetInput.value = points
+          .map(p => `${parseFloat(p.x.toFixed(3))}, ${parseFloat(p.y.toFixed(3))}`)
+          .join("\n");
+      }
+
+      function parseDatasetText(text) {
+        const lines = text.split(/\r?\n/);
+        const parsed = [];
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line) continue;
+          // Support comma, semicolon, tab, or whitespace separation
+          const parts = line.split(/[\s,;]+/).filter(Boolean);
+          if (parts.length < 2) {
+            return { error: `Line ${i + 1}: expected two numbers (x, y), got "${line}".` };
+          }
+          const x = Number(parts[0]);
+          const y = Number(parts[1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            return { error: `Line ${i + 1}: invalid numeric values "${parts[0]}", "${parts[1]}".` };
+          }
+          parsed.push({ x, y });
+        }
+        return { points: parsed };
+      }
+
+      // ------------------------------------------------------------------------
+      // Canvas Pointer Interactions (Mouse + Touch)
+      // ------------------------------------------------------------------------
+      function findPointAt(cx, cy, pr, hitRadius = 13) {
+        let bestIdx = -1;
+        let bestDist = hitRadius;
+        for (let i = 0; i < points.length; i++) {
+          const c = worldToCanvas(points[i].x, points[i].y, pr);
+          const d = Math.hypot(cx - c.x, cy - c.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      }
+
+      function getLocalCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top
+        };
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.button === 2) return; // Handled by contextmenu
+        const pos = getLocalCoords(e);
+        const pr = getPlotRect();
+        const hit = findPointAt(pos.x, pos.y, pr, e.pointerType === "touch" ? 20 : 13);
+
+        // Shift+click deletes point
+        if (e.shiftKey && hit !== -1) {
+          points.splice(hit, 1);
+          hoveredIndex = -1;
+          clearPresetHighlight();
+          renderAll(true);
+          return;
+        }
+
+        pointerDownPos = pos;
+        hasDragged = false;
+
+        if (hit !== -1) {
+          draggingIndex = hit;
+          canvas.setPointerCapture(e.pointerId);
+          canvas.style.cursor = "grabbing";
+        } else {
+          // Click inside plot area adds a new point
+          if (pos.x >= pr.x0 && pos.x <= pr.x0 + pr.pw && pos.y >= pr.y0 && pos.y <= pr.y0 + pr.ph) {
+            const w = canvasToWorld(pos.x, pos.y, pr);
+            points.push({ x: Number(w.x.toFixed(3)), y: Number(w.y.toFixed(3)) });
+            draggingIndex = points.length - 1;
+            hoveredIndex = draggingIndex;
+            canvas.setPointerCapture(e.pointerId);
+            clearPresetHighlight();
+            clearStatus();
+            renderAll(true);
+          }
+        }
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        const pos = getLocalCoords(e);
+        const pr = getPlotRect();
+
+        if (draggingIndex !== -1) {
+          if (pointerDownPos && Math.hypot(pos.x - pointerDownPos.x, pos.y - pointerDownPos.y) > 2) {
+            hasDragged = true;
+          }
+          const clampedX = Math.min(pr.x0 + pr.pw, Math.max(pr.x0, pos.x));
+          const clampedY = Math.min(pr.y0 + pr.ph, Math.max(pr.y0, pos.y));
+          const w = canvasToWorld(clampedX, clampedY, pr);
+          points[draggingIndex] = { x: Number(w.x.toFixed(3)), y: Number(w.y.toFixed(3)) };
+
+          coordsEl.textContent = `(${w.x.toFixed(2)}, ${w.y.toFixed(2)})`;
+          coordsEl.classList.add("visible");
+          clearPresetHighlight();
+          renderAll(false);
+          return;
+        }
+
+        // Hover detection
+        const hit = findPointAt(pos.x, pos.y, pr, 13);
+        if (hit !== hoveredIndex) {
+          hoveredIndex = hit;
+          drawPlot(computeStatistics(points));
+        }
+
+        if (hit !== -1) {
+          canvas.style.cursor = "grab";
+          const p = points[hit];
+          coordsEl.textContent = `Point #${hit + 1}: (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`;
+          coordsEl.classList.add("visible");
+        } else if (pos.x >= pr.x0 && pos.x <= pr.x0 + pr.pw && pos.y >= pr.y0 && pos.y <= pr.y0 + pr.ph) {
+          canvas.style.cursor = "crosshair";
+          const w = canvasToWorld(pos.x, pos.y, pr);
+          coordsEl.textContent = `(${w.x.toFixed(2)}, ${w.y.toFixed(2)})`;
+          coordsEl.classList.add("visible");
+        } else {
+          canvas.style.cursor = "default";
+          coordsEl.classList.remove("visible");
+        }
+      });
+
+      function endDrag(e) {
+        if (draggingIndex !== -1) {
+          draggingIndex = -1;
+          canvas.style.cursor = "crosshair";
+          if (e.pointerId !== undefined && canvas.hasPointerCapture(e.pointerId)) {
+            canvas.releasePointerCapture(e.pointerId);
+          }
+          syncDatasetTextarea();
+        }
+      }
+
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+      canvas.addEventListener("pointerleave", () => {
+        if (draggingIndex === -1) {
+          hoveredIndex = -1;
+          coordsEl.classList.remove("visible");
+          drawPlot(computeStatistics(points));
+        }
+      });
+
+      // Right-click to delete a point
+      canvas.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        const pos = getLocalCoords(e);
+        const pr = getPlotRect();
+        const hit = findPointAt(pos.x, pos.y, pr, 15);
+        if (hit !== -1) {
+          points.splice(hit, 1);
+          hoveredIndex = -1;
+          clearPresetHighlight();
+          renderAll(true);
+        }
+      });
+
+      // ------------------------------------------------------------------------
+      // Controls & Presets Event Listeners
+      // ------------------------------------------------------------------------
+      function clearPresetHighlight() {
+        document.querySelectorAll(".btn-preset").forEach(b => b.classList.remove("active-preset"));
+      }
+
+      function loadPreset(key) {
+        if (!PRESETS[key]) return;
+        points = PRESETS[key].map(p => ({ ...p }));
+        clearPresetHighlight();
+        const btn = document.querySelector(`.btn-preset[data-preset="${key}"]`);
+        if (btn) btn.classList.add("active-preset");
+        autoFitBounds();
+        clearStatus();
+        renderAll(true);
+      }
+
+      document.getElementById("presetButtons").addEventListener("click", (e) => {
+        const btn = e.target.closest(".btn-preset");
+        if (!btn) return;
+        loadPreset(btn.dataset.preset);
+      });
+
+      toggleVertRes.addEventListener("change", () => {
+        showVertResiduals = toggleVertRes.checked;
+        drawPlot(computeStatistics(points));
+      });
+
+      toggleHorizRes.addEventListener("change", () => {
+        showHorizResiduals = toggleHorizRes.checked;
+        drawPlot(computeStatistics(points));
+      });
+
+      document.getElementById("btnAutoFit").addEventListener("click", () => {
+        autoFitBounds();
+        drawPlot(computeStatistics(points));
+      });
+
+      document.getElementById("btnApplyData").addEventListener("click", () => {
+        const res = parseDatasetText(datasetInput.value);
+        if (res.error) {
+          showStatus(res.error, "error");
+          return;
+        }
+        points = res.points;
+        clearPresetHighlight();
+        autoFitBounds();
+        renderAll(true);
+        showStatus(`Applied ${points.length} data point${points.length === 1 ? "" : "s"}.`, "info");
+      });
+
+      document.getElementById("btnAddNoise").addEventListener("click", () => {
+        if (points.length === 0) {
+          // Generate 10 scattered points if canvas is empty
+          for (let i = 0; i < 10; i++) {
+            const x = Number((Math.random() * 8 + 1).toFixed(2));
+            const y = Number((0.8 * x + 1.5 + (Math.random() - 0.5) * 3.5).toFixed(2));
+            points.push({ x, y });
+          }
+          autoFitBounds();
+        } else {
+          const spanX = Math.max(1, bounds.xMax - bounds.xMin);
+          const spanY = Math.max(1, bounds.yMax - bounds.yMin);
+          points = points.map(p => ({
+            x: Number((p.x + (Math.random() - 0.5) * spanX * 0.08).toFixed(3)),
+            y: Number((p.y + (Math.random() - 0.5) * spanY * 0.08).toFixed(3))
+          }));
+        }
+        clearPresetHighlight();
+        renderAll(true);
+        showStatus("Added random perturbation to dataset.", "info");
+      });
+
+      document.getElementById("btnClearData").addEventListener("click", () => {
+        points = [];
+        clearPresetHighlight();
+        renderAll(true);
+        showStatus("Cleared dataset. Click anywhere on the plot to add points.", "info");
+      });
+
+      // ------------------------------------------------------------------------
+      // Tab Navigation & Proof Mode Toggle
+      // ------------------------------------------------------------------------
+      function switchTab(tabId) {
+        document.querySelectorAll(".tab-btn").forEach(btn => {
+          const isMatch = btn.dataset.tab === tabId;
+          btn.classList.toggle("active", isMatch);
+          btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+        });
+        document.querySelectorAll(".tab-panel").forEach(panel => {
+          panel.classList.toggle("active", panel.id === `tab-${tabId}`);
+        });
+        if (tabId === "lab") {
+          requestAnimationFrame(() => drawPlot(computeStatistics(points)));
+        }
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      // Continuous vs Discrete Proof Toggle
+      document.querySelectorAll(".seg-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          const isCont = btn.dataset.proofMode === "continuous";
+          document.getElementById("proofContinuous").style.display = isCont ? "flex" : "none";
+          document.getElementById("proofDiscrete").style.display = isCont ? "none" : "flex";
+        });
+      });
+
+      // Load Y = X^2 Counterexample from Tab 3 into Tab 1
+      document.getElementById("btnLoadCounterexample").addEventListener("click", () => {
+        switchTab("lab");
+        loadPreset("parabola");
+        showStatus("Loaded Y = X² counterexample: strictly dependent, yet r = 0 and both regression lines are perpendicular.", "info");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+
+      // Responsive redraw on window resize
+      window.addEventListener("resize", () => {
+        if (document.getElementById("tab-lab").classList.contains("active")) {
+          drawPlot(computeStatistics(points));
+        }
+      });
+
+      // ------------------------------------------------------------------------
+      // Initial Boot
+      // ------------------------------------------------------------------------
+      window.addEventListener("load", () => {
+        autoFitBounds();
+        renderAll(true);
+      });
+    })();
+  </script>
+</body>
+</html>
