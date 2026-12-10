@@ -1,824 +1,1904 @@
-import React, { useState, useMemo, useRef } from 'react';
-import {
-  Info,
-  Calculator,
-  Table as TableIcon,
-  FileText,
-  CheckCircle2,
-  AlertTriangle,
-  Upload,
-  RotateCcw,
-  BarChart3
-} from 'lucide-react';
-
-// --- Exact Statistical Math Utilities ---
-
-// Lanczos approximation for ln(Gamma(z))
-const lnGamma = (z) => {
-  const c = [
-    76.18009172947146,
-    -86.50532032941677,
-    24.01409824083091,
-    -1.231739572450155,
-    0.001208650973866179,
-    -0.000005395239384953
-  ];
-  let x = z;
-  let y = z;
-  let tmp = x + 5.5;
-  tmp -= (x + 0.5) * Math.log(tmp);
-  let ser = 1.000000000190015;
-  for (let j = 0; j < 6; j++) {
-    ser += c[j] / ++y;
-  }
-  return -tmp + Math.log((2.5066282746310005 * ser) / x);
-};
-
-// Regularized upper incomplete gamma function Q(a, x) = 1 - P(a, x)
-const regularizedGammaQ = (a, x) => {
-  if (x <= 0) return 1;
-  if (a <= 0) return 0;
-
-  if (x < a + 1) {
-    // Series representation for P(a, x)
-    let ap = a;
-    let sum = 1.0 / a;
-    let del = sum;
-    for (let n = 1; n <= 200; n++) {
-      ap += 1;
-      del *= x / ap;
-      sum += del;
-      if (Math.abs(del) < Math.abs(sum) * 1e-14) break;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Statistical Independence</title>
+  <style>
+    /* =========================================================================
+       RESET & BASE TOKENS (Slate / Indigo / Emerald Academic Palette)
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-    const p = sum * Math.exp(-x + a * Math.log(x) - lnGamma(a));
-    return Math.max(0, Math.min(1, 1 - p));
-  } else {
-    // Lentz's continued fraction for Q(a, x)
-    let b = x + 1 - a;
-    let c = 1 / 1e-30;
-    let d = 1 / b;
-    let h = d;
-    for (let i = 1; i <= 200; i++) {
-      const an = -i * (i - a);
-      b += 2;
-      d = an * d + b;
-      if (Math.abs(d) < 1e-30) d = 1e-30;
-      c = b + an / c;
-      if (Math.abs(c) < 1e-30) c = 1e-30;
-      d = 1 / d;
-      const del = d * c;
-      h *= del;
-      if (Math.abs(del - 1.0) < 1e-14) break;
+
+    :root {
+      --slate-50: #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-300: #cbd5e1;
+      --slate-400: #94a3b8;
+      --slate-500: #64748b;
+      --slate-600: #475569;
+      --slate-700: #334155;
+      --slate-800: #1e293b;
+      --slate-900: #0f172a;
+
+      --indigo-600: #4f46e5;
+      --indigo-700: #4338ca;
+
+      --emerald-50: #ecfdf5;
+      --emerald-100: #d1fae5;
+      --emerald-200: #a7f3d0;
+      --emerald-500: #10b981;
+      --emerald-600: #059669;
+      --emerald-700: #047857;
+      --emerald-800: #065f46;
+      --emerald-900: #064e3b;
+
+      --amber-50: #fffbeb;
+      --amber-200: #fde68a;
+      --amber-300: #fcd34d;
+      --amber-500: #f59e0b;
+      --amber-600: #d97706;
+      --amber-800: #92400e;
+      --amber-900: #78350f;
+
+      --rose-50: #fff1f2;
+      --rose-100: #ffe4e6;
+      --rose-200: #fecdd3;
+      --rose-600: #e11d48;
+      --rose-700: #be123c;
+      --rose-800: #9f1239;
+      --rose-900: #881337;
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     }
-    const q = Math.exp(-x + a * Math.log(x) - lnGamma(a)) * h;
-    return Math.max(0, Math.min(1, q));
-  }
-};
 
-// Exact Chi-Square P-Value: P(X >= chiSq) = Q(df / 2, chiSq / 2)
-const getChiSquarePValue = (chiSq, df) => {
-  if (df < 1 || chiSq <= 0) return 1;
-  return regularizedGammaQ(df / 2, chiSq / 2);
-};
+    body {
+      min-height: 100vh;
+      background-color: var(--slate-50);
+      color: var(--slate-800);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      padding: 1rem;
+      -webkit-font-smoothing: antialiased;
+    }
 
-// Generate clean CSV from contingency counts
-const buildCSVFromCounts = (headerX, headerY, rows, cols, counts) => {
-  const lines = [`${headerX},${headerY}`];
-  rows.forEach((rLabel, rIdx) => {
-    cols.forEach((cLabel, cIdx) => {
-      for (let i = 0; i < counts[rIdx][cIdx]; i++) {
-        lines.push(`${rLabel},${cLabel}`);
-      }
-    });
-  });
-  return lines.join('\n');
-};
-
-const PRESETS = {
-  dependent: {
-    label: 'Dependent (Diet vs. Outcome, N=120)',
-    csv: buildCSVFromCounts(
-      'Diet',
-      'Outcome',
-      ['Mediterranean', 'Vegan', 'Keto', 'Standard'],
-      ['Improved', 'No Change', 'Worsened'],
-      [
-        [18, 8, 4],
-        [16, 9, 5],
-        [12, 10, 8],
-        [5, 11, 14]
-      ]
-    )
-  },
-  independent: {
-    label: 'Independent (Ad Layout vs. Action, N=120)',
-    csv: buildCSVFromCounts(
-      'Ad Layout',
-      'User Action',
-      ['Banner Top', 'Sidebar', 'In-Feed'],
-      ['Clicked', 'Ignored'],
-      [
-        [12, 28],
-        [11, 29],
-        [13, 27]
-      ]
-    )
-  }
-};
-
-const BAR_COLORS = [
-  'bg-emerald-500',
-  'bg-sky-500',
-  'bg-amber-500',
-  'bg-rose-500',
-  'bg-violet-500',
-  'bg-teal-500'
-];
-
-export default function StatisticalIndependenceTool() {
-  const [rawData, setRawData] = useState('');
-  const [viewMode, setViewMode] = useState('counts'); // 'counts' | 'row' | 'col' | 'residuals'
-  const [alpha, setAlpha] = useState(0.05);
-  const fileInputRef = useRef(null);
-
-  const handleFileUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      if (typeof evt.target?.result === 'string') {
-        setRawData(evt.target.result);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  const analysis = useMemo(() => {
-    if (!rawData.trim()) return null;
-
-    // Auto-detect delimiter (tab, semicolon, or comma) from first non-empty line
-    const rawLines = rawData
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    if (rawLines.length < 2) return null;
-
-    const firstLine = rawLines[0];
-    const delimiter = firstLine.includes('\t')
-      ? '\t'
-      : firstLine.includes(';') && !firstLine.includes(',')
-      ? ';'
-      : ',';
-
-    const splitRow = (line) =>
-      line.split(delimiter).map((cell) => cell.trim().replace(/^["']|["']$/g, ''));
-
-    const headers = splitRow(rawLines[0]);
-    if (headers.length < 2 || !headers[0] || !headers[1]) return null;
-
-    let skippedRows = 0;
-    const validPairs = [];
-
-    for (let i = 1; i < rawLines.length; i++) {
-      const cols = splitRow(rawLines[i]);
-      if (cols.length >= 2 && cols[0] !== '' && cols[1] !== '') {
-        validPairs.push([cols[0], cols[1]]);
-      } else {
-        skippedRows++;
+    @media (min-width: 768px) {
+      body {
+        padding: 2rem;
       }
     }
 
-    if (validPairs.length === 0) return null;
+    .container {
+      max-width: 72rem; /* max-w-6xl */
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
 
-    const xLabels = Array.from(new Set(validPairs.map((r) => r[0])));
-    const yLabels = Array.from(new Set(validPairs.map((r) => r[1])));
+    .font-mono {
+      font-family: var(--font-mono);
+    }
 
-    const xIndexMap = new Map(xLabels.map((lbl, idx) => [lbl, idx]));
-    const yIndexMap = new Map(yLabels.map((lbl, idx) => [lbl, idx]));
+    .hidden {
+      display: none !important;
+    }
 
-    // Build Contingency Matrix
-    const matrix = Array.from({ length: xLabels.length }, () =>
-      Array(yLabels.length).fill(0)
-    );
-    validPairs.forEach(([xVal, yVal]) => {
-      matrix[xIndexMap.get(xVal)][yIndexMap.get(yVal)]++;
-    });
+    /* =========================================================================
+       HEADER
+       ========================================================================= */
+    .page-header {
+      text-align: center;
+      margin-bottom: 0.5rem;
+    }
 
-    // Marginals
-    const rowTotals = matrix.map((row) => row.reduce((a, b) => a + b, 0));
-    const colTotals = Array(yLabels.length).fill(0);
-    matrix.forEach((row) => {
-      row.forEach((val, c) => {
-        colTotals[c] += val;
-      });
-    });
-    const grandTotal = rowTotals.reduce((a, b) => a + b, 0);
+    .page-header h1 {
+      font-size: 1.875rem;
+      line-height: 1.2;
+      font-weight: 700;
+      color: var(--slate-900);
+      margin-bottom: 0.75rem;
+      letter-spacing: -0.025em;
+    }
 
-    // Expected Frequencies, Chi-Square & Standardized Residuals
-    const expected = Array.from({ length: xLabels.length }, () =>
-      Array(yLabels.length).fill(0)
-    );
-    const stdResiduals = Array.from({ length: xLabels.length }, () =>
-      Array(yLabels.length).fill(0)
-    );
-
-    let chiSquare = 0;
-    let cellsBelow5 = 0;
-    let cellsBelow1 = 0;
-
-    for (let r = 0; r < xLabels.length; r++) {
-      for (let c = 0; c < yLabels.length; c++) {
-        const exp = (rowTotals[r] * colTotals[c]) / grandTotal;
-        expected[r][c] = exp;
-        if (exp < 5) cellsBelow5++;
-        if (exp < 1) cellsBelow1++;
-
-        if (exp > 0) {
-          const diff = matrix[r][c] - exp;
-          chiSquare += (diff * diff) / exp;
-          stdResiduals[r][c] = diff / Math.sqrt(exp);
-        }
+    @media (min-width: 768px) {
+      .page-header h1 {
+        font-size: 3rem;
       }
     }
 
-    const totalCells = xLabels.length * yLabels.length;
-    const df = (xLabels.length - 1) * (yLabels.length - 1);
-    const pValue = getChiSquarePValue(chiSquare, df);
+    .page-header p {
+      color: var(--slate-600);
+      font-size: 1rem;
+      max-width: 42rem;
+      margin: 0 auto;
+    }
 
-    // Effect Size: Cramér's V & Cohen's w
-    const minDim = Math.min(xLabels.length - 1, yLabels.length - 1);
-    const cramersV =
-      minDim > 0 && grandTotal > 0
-        ? Math.sqrt(chiSquare / (grandTotal * minDim))
-        : 0;
-    const cohensW = grandTotal > 0 ? Math.sqrt(chiSquare / grandTotal) : 0;
+    @media (min-width: 768px) {
+      .page-header p {
+        font-size: 1.125rem;
+      }
+    }
 
-    let effectLabel = 'Negligible';
-    if (cohensW >= 0.5) effectLabel = 'Strong';
-    else if (cohensW >= 0.3) effectLabel = 'Moderate';
-    else if (cohensW >= 0.1) effectLabel = 'Weak';
+    /* =========================================================================
+       CARDS & SECTION HEADERS
+       ========================================================================= */
+    .card {
+      background-color: #ffffff;
+      border-radius: 1rem;
+      box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+      border: 1px solid var(--slate-200);
+      overflow: hidden;
+    }
 
-    const cochranWarning =
-      df > 0 && (cellsBelow1 > 0 || cellsBelow5 / totalCells > 0.2);
+    .card-header-indigo {
+      background-color: var(--indigo-600);
+      padding: 1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
 
-    return {
-      headers,
-      xLabels,
-      yLabels,
-      matrix,
-      rowTotals,
-      colTotals,
-      grandTotal,
-      expected,
-      stdResiduals,
-      chiSquare,
-      df,
-      pValue,
-      cramersV,
-      effectLabel,
-      cellsBelow5,
-      cellsBelow1,
-      totalCells,
-      cochranWarning,
-      skippedRows
-    };
-  }, [rawData]);
+    .card-header-emerald {
+      background-color: var(--emerald-600);
+      padding: 1rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-8 font-sans">
-      <div className="max-w-6xl mx-auto space-y-8">
-        {/* Header */}
-        <header className="text-center mb-8">
-          <h1 className="text-3xl md:text-5xl font-bold text-slate-900 mb-3 tracking-tight">
-            Statistical Independence
-          </h1>
-          <p className="text-slate-600 text-base md:text-lg max-w-2xl mx-auto">
-            Analyze categorical relationships using contingency tables, conditional distributions, and Pearson&apos;s Chi-Square test.
-          </p>
-        </header>
+    .card-header-title {
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: #ffffff;
+    }
 
-        {/* Theoretical Background */}
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="bg-indigo-600 px-6 py-4 flex items-center gap-3">
-            <Info className="text-white w-5 h-5" />
-            <h2 className="text-lg md:text-xl font-semibold text-white">
-              Theoretical Background
-            </h2>
+    @media (min-width: 768px) {
+      .card-header-title {
+        font-size: 1.25rem;
+      }
+    }
+
+    .card-body {
+      padding: 1.5rem;
+    }
+
+    @media (min-width: 768px) {
+      .card-body {
+        padding: 2rem;
+      }
+    }
+
+    .icon-white {
+      width: 1.25rem;
+      height: 1.25rem;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       THEORETICAL BACKGROUND SECTION
+       ========================================================================= */
+    .theory-content {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      color: var(--slate-700);
+      line-height: 1.625;
+      font-size: 0.875rem;
+    }
+
+    @media (min-width: 768px) {
+      .theory-content {
+        font-size: 1rem;
+      }
+    }
+
+    .theory-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2rem;
+    }
+
+    @media (min-width: 768px) {
+      .theory-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .theory-grid h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--slate-900);
+      margin-bottom: 0.5rem;
+    }
+
+    @media (min-width: 768px) {
+      .theory-grid h3 {
+        font-size: 1.125rem;
+      }
+    }
+
+    .formula-box {
+      background-color: var(--slate-100);
+      padding: 0.875rem;
+      border-radius: 0.5rem;
+      margin: 0.75rem 0;
+      font-family: var(--font-mono);
+      text-align: center;
+      color: var(--indigo-700);
+      font-weight: 600;
+      border: 1px solid var(--slate-200);
+      font-size: 0.875rem;
+      overflow-x: auto;
+    }
+
+    .callout-amber {
+      background-color: var(--amber-50);
+      border-left: 4px solid var(--amber-500);
+      padding: 1rem;
+      border-top-right-radius: 0.5rem;
+      border-bottom-right-radius: 0.5rem;
+    }
+
+    .callout-amber h3 {
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--amber-900);
+      margin-bottom: 0.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    @media (min-width: 768px) {
+      .callout-amber h3 {
+        font-size: 1rem;
+      }
+    }
+
+    .callout-amber p {
+      color: rgba(120, 53, 15, 0.9);
+      font-size: 0.875rem;
+    }
+
+    /* =========================================================================
+       CALCULATOR LAYOUT & CONTROLS
+       ========================================================================= */
+    .alpha-control {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+    }
+
+    .alpha-control label {
+      color: var(--emerald-100);
+      font-weight: 500;
+    }
+
+    .alpha-select {
+      background-color: var(--emerald-700);
+      color: #ffffff;
+      border: 1px solid var(--emerald-500);
+      border-radius: 0.375rem;
+      padding: 0.25rem 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    .alpha-select:focus {
+      outline: none;
+      box-shadow: 0 0 0 2px #ffffff;
+    }
+
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2rem;
+    }
+
+    @media (min-width: 1024px) {
+      .calc-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .input-col {
+        grid-column: span 1;
+      }
+      .results-col {
+        grid-column: span 2;
+      }
+    }
+
+    .input-col {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .input-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .input-label {
+      font-weight: 600;
+      color: var(--slate-800);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+    }
+
+    .btn-group-sm {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+
+    .btn-sm {
+      font-size: 0.75rem;
+      background-color: var(--slate-100);
+      color: var(--slate-700);
+      padding: 0.25rem 0.625rem;
+      border-radius: 0.375rem;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-sm:hover {
+      background-color: var(--slate-200);
+    }
+
+    .btn-clear {
+      padding: 0.25rem 0.5rem;
+      color: var(--slate-600);
+    }
+
+    .btn-clear:hover {
+      background-color: var(--rose-100);
+      color: var(--rose-700);
+    }
+
+    .presets-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+    }
+
+    .presets-hint {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--slate-500);
+    }
+
+    .presets-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.375rem;
+    }
+
+    @media (min-width: 640px) and (max-width: 1023px) {
+      .presets-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .btn-preset {
+      text-align: left;
+      font-size: 0.75rem;
+      background-color: var(--emerald-50);
+      color: var(--emerald-900);
+      border: 1px solid var(--emerald-200);
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-preset:hover {
+      background-color: var(--emerald-100);
+    }
+
+    .csv-textarea {
+      width: 100%;
+      height: 16rem;
+      padding: 0.875rem;
+      border: 1px solid var(--slate-300);
+      border-radius: 0.75rem;
+      background-color: var(--slate-50);
+      color: var(--slate-800);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.625;
+      resize: vertical;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .csv-textarea:focus {
+      outline: none;
+      background-color: #ffffff;
+      border-color: var(--emerald-500);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+    }
+
+    .input-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      color: var(--slate-500);
+      gap: 0.5rem;
+    }
+
+    .n-badge {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--slate-700);
+      white-space: nowrap;
+    }
+
+    .skipped-banner {
+      font-size: 0.75rem;
+      color: var(--amber-800);
+      background-color: var(--amber-50);
+      border: 1px solid var(--amber-200);
+      border-radius: 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
+
+    /* =========================================================================
+       RESULTS AREA & EMPTY STATE
+       ========================================================================= */
+    .results-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .empty-state {
+      height: 100%;
+      min-height: 340px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--slate-400);
+      border: 2px dashed var(--slate-200);
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      text-align: center;
+    }
+
+    .empty-state svg {
+      width: 3rem;
+      height: 3rem;
+      margin-bottom: 0.75rem;
+      opacity: 0.5;
+    }
+
+    .empty-state-title {
+      font-weight: 500;
+      color: var(--slate-500);
+    }
+
+    .empty-state-sub {
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      max-width: 24rem;
+    }
+
+    /* Cochran's Rule Warning */
+    .cochran-warning {
+      background-color: var(--amber-50);
+      border: 1px solid var(--amber-300);
+      color: var(--amber-900);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      font-size: 0.75rem;
+    }
+
+    @media (min-width: 768px) {
+      .cochran-warning {
+        font-size: 0.875rem;
+      }
+    }
+
+    .cochran-warning svg {
+      width: 1.25rem;
+      height: 1.25rem;
+      color: var(--amber-600);
+      flex-shrink: 0;
+      margin-top: 0.125rem;
+    }
+
+    .cochran-title {
+      font-weight: 600;
+    }
+
+    .cochran-desc {
+      margin-top: 0.125rem;
+      color: var(--amber-800);
+    }
+
+    /* =========================================================================
+       CONTINGENCY TABLE & SEGMENTED TABS
+       ========================================================================= */
+    .table-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .section-subhead {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--slate-800);
+    }
+
+    @media (min-width: 768px) {
+      .section-subhead {
+        font-size: 1.125rem;
+      }
+    }
+
+    .segmented-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      background-color: var(--slate-100);
+      padding: 0.25rem;
+      border-radius: 0.5rem;
+    }
+
+    .seg-btn {
+      font-size: 0.75rem;
+      padding: 0.25rem 0.625rem;
+      border-radius: 0.375rem;
+      border: none;
+      background: transparent;
+      color: var(--slate-600);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--slate-900);
+    }
+
+    .seg-btn.active {
+      background-color: #ffffff;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      color: var(--slate-900);
+      font-weight: 600;
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+      border-radius: 0.75rem;
+      border: 1px solid var(--slate-200);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    table.data-table {
+      min-width: 100%;
+      border-collapse: collapse;
+      background-color: #ffffff;
+      font-size: 0.875rem;
+    }
+
+    table.data-table thead {
+      background-color: var(--slate-50);
+      border-bottom: 1px solid var(--slate-200);
+    }
+
+    table.data-table th {
+      padding: 0.75rem 1rem;
+      font-weight: 600;
+      color: var(--slate-700);
+      border-right: 1px solid var(--slate-200);
+    }
+
+    table.data-table th.th-corner {
+      text-align: left;
+    }
+
+    table.data-table th.th-col {
+      text-align: center;
+    }
+
+    table.data-table th.th-total {
+      text-align: center;
+      font-weight: 700;
+      color: var(--slate-800);
+      background-color: var(--slate-100);
+      border-right: none;
+    }
+
+    table.data-table tbody tr {
+      border-bottom: 1px solid var(--slate-200);
+    }
+
+    table.data-table tbody tr:hover {
+      background-color: rgba(248, 250, 252, 0.7);
+    }
+
+    table.data-table td {
+      padding: 0.75rem 1rem;
+      border-right: 1px solid var(--slate-200);
+    }
+
+    table.data-table td.td-row-label {
+      font-weight: 500;
+      color: var(--slate-800);
+    }
+
+    table.data-table td.td-cell {
+      text-align: center;
+      font-family: var(--font-mono);
+      color: var(--slate-700);
+    }
+
+    table.data-table td.td-row-total {
+      text-align: center;
+      font-weight: 600;
+      color: var(--slate-800);
+      background-color: var(--slate-100);
+      font-family: var(--font-mono);
+      border-right: none;
+    }
+
+    table.data-table tfoot {
+      background-color: var(--slate-100);
+      border-top: 2px solid var(--slate-200);
+    }
+
+    table.data-table tfoot td {
+      padding: 0.75rem 1rem;
+      font-weight: 600;
+      color: var(--slate-800);
+      border-right: 1px solid var(--slate-200);
+      font-family: var(--font-mono);
+      text-align: center;
+    }
+
+    table.data-table tfoot td:first-child {
+      font-family: var(--font-sans);
+      font-weight: 700;
+      text-align: left;
+    }
+
+    table.data-table tfoot td.td-grand-total {
+      font-weight: 700;
+      color: var(--emerald-800);
+      background-color: var(--emerald-100);
+      border-right: none;
+    }
+
+    /* Residual highlights */
+    .resid-pos {
+      background-color: var(--emerald-50) !important;
+      color: var(--emerald-800) !important;
+      font-weight: 600;
+    }
+
+    .resid-neg {
+      background-color: var(--rose-50) !important;
+      color: var(--rose-800) !important;
+      font-weight: 600;
+    }
+
+    .resid-neutral {
+      color: var(--slate-500) !important;
+    }
+
+    .resid-note {
+      font-size: 0.75rem;
+      color: var(--slate-500);
+      margin-top: 0.375rem;
+    }
+
+    /* =========================================================================
+       CONDITIONAL ROW DISTRIBUTIONS (STACKED BARS)
+       ========================================================================= */
+    .dist-card {
+      background-color: var(--slate-50);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      border: 1px solid var(--slate-200);
+    }
+
+    .dist-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .dist-title {
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--slate-800);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .dist-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.75rem;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      color: var(--slate-700);
+    }
+
+    .legend-swatch {
+      width: 0.625rem;
+      height: 0.625rem;
+      border-radius: 0.125rem;
+      display: inline-block;
+    }
+
+    .dist-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.75rem;
+    }
+
+    .bar-label {
+      grid-column: span 3 / span 3;
+      font-weight: 500;
+      color: var(--slate-700);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-track {
+      grid-column: span 9 / span 9;
+      height: 1.25rem;
+      background-color: var(--slate-200);
+      border-radius: 0.375rem;
+      overflow: hidden;
+      display: flex;
+    }
+
+    @media (min-width: 640px) {
+      .bar-label {
+        grid-column: span 2 / span 2;
+      }
+      .bar-track {
+        grid-column: span 10 / span 10;
+      }
+    }
+
+    .bar-segment {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      color: #ffffff;
+      transition: width 0.25s ease;
+    }
+
+    /* =========================================================================
+       EXPECTED FREQUENCIES & HYPOTHESIS TEST PANEL
+       ========================================================================= */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 1280px) {
+      .bottom-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .exp-title {
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--slate-800);
+      margin-bottom: 0.5rem;
+    }
+
+    table.exp-table {
+      min-width: 100%;
+      border-collapse: collapse;
+      background-color: #ffffff;
+      font-size: 0.75rem;
+    }
+
+    table.exp-table th {
+      background-color: var(--slate-50);
+      padding: 0.5rem 0.75rem;
+      color: var(--slate-600);
+      border-bottom: 1px solid var(--slate-200);
+      font-weight: 600;
+    }
+
+    table.exp-table th:first-child {
+      text-align: left;
+      border-right: 1px solid var(--slate-200);
+    }
+
+    table.exp-table th:not(:first-child) {
+      text-align: center;
+    }
+
+    table.exp-table tr {
+      border-bottom: 1px solid var(--slate-200);
+    }
+
+    table.exp-table tr:last-child {
+      border-bottom: none;
+    }
+
+    table.exp-table td {
+      padding: 0.5rem 0.75rem;
+    }
+
+    table.exp-table td:first-child {
+      font-weight: 500;
+      color: var(--slate-700);
+      border-right: 1px solid var(--slate-200);
+      background-color: var(--slate-50);
+    }
+
+    table.exp-table td.exp-cell {
+      text-align: center;
+      font-family: var(--font-mono);
+      color: var(--slate-600);
+    }
+
+    table.exp-table td.exp-low {
+      background-color: var(--amber-50);
+      color: var(--amber-800);
+      font-weight: 600;
+    }
+
+    /* Hypothesis Test & Effect Size Panel */
+    .metrics-panel {
+      background-color: var(--slate-50);
+      border-radius: 0.75rem;
+      padding: 1.25rem;
+      border: 1px solid var(--slate-200);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .metrics-kicker {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--slate-500);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.75rem;
+    }
+
+    .metrics-cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.75rem;
+    }
+
+    .metric-card {
+      background-color: #ffffff;
+      padding: 0.75rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--slate-200);
+      text-align: center;
+    }
+
+    .metric-label {
+      font-size: 0.75rem;
+      color: var(--slate-500);
+      margin-bottom: 0.125rem;
+    }
+
+    .metric-val {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--slate-800);
+      font-family: var(--font-mono);
+    }
+
+    .text-rose-600 {
+      color: var(--rose-600);
+    }
+
+    .text-emerald-600 {
+      color: var(--emerald-600);
+    }
+
+    .text-indigo-700 {
+      color: var(--indigo-700);
+    }
+
+    .effect-sublabel {
+      font-size: 0.75rem;
+      font-family: var(--font-sans);
+      font-weight: 500;
+      color: var(--slate-500);
+    }
+
+    /* Decision Box */
+    .decision-box {
+      padding: 0.875rem;
+      border-radius: 0.5rem;
+      display: flex;
+      gap: 0.75rem;
+      font-size: 0.75rem;
+    }
+
+    @media (min-width: 768px) {
+      .decision-box {
+        font-size: 0.875rem;
+      }
+    }
+
+    .decision-box svg {
+      width: 1.25rem;
+      height: 1.25rem;
+      flex-shrink: 0;
+      margin-top: 0.125rem;
+    }
+
+    .decision-reject {
+      background-color: var(--rose-50);
+      color: var(--rose-900);
+      border: 1px solid var(--rose-200);
+    }
+
+    .decision-accept {
+      background-color: var(--emerald-50);
+      color: var(--emerald-900);
+      border: 1px solid var(--emerald-200);
+    }
+
+    .decision-zero-df {
+      padding: 0.875rem;
+      border-radius: 0.5rem;
+      background-color: var(--amber-50);
+      color: var(--amber-900);
+      border: 1px solid var(--amber-200);
+      font-size: 0.75rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="page-header">
+      <h1>Statistical Independence</h1>
+      <p>
+        Analyze categorical relationships using contingency tables, conditional distributions, and Pearson's Chi-Square test.
+      </p>
+    </header>
+
+    <!-- Theoretical Background -->
+    <section class="card">
+      <div class="card-header-indigo">
+        <!-- Info Icon SVG -->
+        <svg class="icon-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M12 16v-4"></path>
+          <path d="M12 8h.01"></path>
+        </svg>
+        <h2 class="card-header-title">Theoretical Background</h2>
+      </div>
+
+      <div class="card-body theory-content">
+        <div class="theory-grid">
+          <div>
+            <h3>Concept of Independence</h3>
+            <p>
+              Two categorical variables <span class="font-mono">X</span> and
+              <span class="font-mono">Y</span> are
+              <strong>statistically independent</strong> when knowing the category of
+              <span class="font-mono">X</span> provides no information about the distribution of
+              <span class="font-mono">Y</span>:
+            </p>
+            <div class="formula-box">
+              P(X = x, Y = y) = P(X = x) · P(Y = y)
+            </div>
+            <p>
+              Equivalently, the conditional row proportions
+              <span class="font-mono">P(Y = y | X = x)</span> remain identical across every row.
+            </p>
           </div>
-          <div className="p-6 md:p-8 space-y-6 text-slate-700 leading-relaxed text-sm md:text-base">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div>
-                <h3 className="text-base md:text-lg font-bold text-slate-900 mb-2">
-                  Concept of Independence
-                </h3>
-                <p>
-                  Two categorical variables <span className="font-mono">X</span> and{' '}
-                  <span className="font-mono">Y</span> are{' '}
-                  <strong>statistically independent</strong> when knowing the category of{' '}
-                  <span className="font-mono">X</span> provides no information about the distribution of{' '}
-                  <span className="font-mono">Y</span>:
-                </p>
-                <div className="bg-slate-100 p-3.5 rounded-lg my-3 font-mono text-center text-indigo-700 font-semibold border border-slate-200">
-                  P(X = x, Y = y) = P(X = x) · P(Y = y)
-                </div>
-                <p>
-                  Equivalently, the conditional row proportions{' '}
-                  <span className="font-mono">P(Y = y | X = x)</span> remain identical across every row.
-                </p>
-              </div>
 
-              <div>
-                <h3 className="text-base md:text-lg font-bold text-slate-900 mb-2">
-                  Pearson&apos;s Chi-Square Test (χ²) &amp; Cramér&apos;s V
-                </h3>
-                <p>
-                  We compare <strong>Observed counts (O)</strong> against{' '}
-                  <strong>Expected counts (E = Row Total × Col Total / N)</strong> under independence:
-                </p>
-                <div className="bg-slate-100 p-3.5 rounded-lg my-3 font-mono text-center text-indigo-700 font-semibold border border-slate-200">
-                  χ² = Σ [ (O − E)² / E ] , &nbsp; df = (R − 1)(C − 1)
-                </div>
-                <p>
-                  Because <span className="font-mono">χ²</span> scales linearly with sample size{' '}
-                  <span className="font-mono">N</span>, <strong>Cramér&apos;s V</strong> normalizes the statistic to{' '}
-                  <span className="font-mono">[0, 1]</span> to measure association strength.
-                </p>
+          <div>
+            <h3>Pearson's Chi-Square Test (χ²) &amp; Cramér's V</h3>
+            <p>
+              We compare <strong>Observed counts (O)</strong> against
+              <strong>Expected counts (E = Row Total × Col Total / N)</strong> under independence:
+            </p>
+            <div class="formula-box">
+              χ² = Σ [ (O − E)² / E ] , &nbsp; df = (R − 1)(C − 1)
+            </div>
+            <p>
+              Because <span class="font-mono">χ²</span> scales linearly with sample size
+              <span class="font-mono">N</span>, <strong>Cramér's V</strong> normalizes the statistic to
+              <span class="font-mono">[0, 1]</span> to measure association strength.
+            </p>
+          </div>
+        </div>
+
+        <div class="callout-amber">
+          <h3>
+            <!-- AlertTriangle SVG -->
+            <svg style="width: 1rem; height: 1rem; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+              <path d="M12 9v4"></path>
+              <path d="M12 17h.01"></path>
+            </svg>
+            Association vs. Causation &amp; Sample Size Rules
+          </h3>
+          <p>
+            A significant <span class="font-mono">χ²</span> test establishes statistical <strong>association</strong>, not <strong>causation</strong> (confounding variables may explain the pattern). Additionally, the asymptotic <span class="font-mono">χ²</span> approximation requires at least <strong>80% of cells to have E ≥ 5</strong> and no cell with <strong>E &lt; 1</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Calculator -->
+    <section class="card">
+      <div class="card-header-emerald">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <!-- Calculator Icon SVG -->
+          <svg class="icon-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="16" height="20" x="4" y="2" rx="2"></rect>
+            <line x1="8" x2="16" y1="6" y2="6"></line>
+            <line x1="16" x2="16" y1="14" y2="18"></line>
+            <path d="M16 10h.01"></path>
+            <path d="M12 10h.01"></path>
+            <path d="M8 10h.01"></path>
+            <path d="M12 14h.01"></path>
+            <path d="M8 14h.01"></path>
+            <path d="M12 18h.01"></path>
+            <path d="M8 18h.01"></path>
+          </svg>
+          <h2 class="card-header-title">Interactive Bivariate Calculator</h2>
+        </div>
+
+        <div class="alpha-control">
+          <label for="alpha-select">Significance (α):</label>
+          <select id="alpha-select" class="alpha-select">
+            <option value="0.1">0.10</option>
+            <option value="0.05" selected>0.05</option>
+            <option value="0.01">0.01</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="calc-grid">
+          <!-- Left Column: Input Area -->
+          <div class="input-col">
+            <div class="input-header">
+              <label for="csv-input" class="input-label">
+                <!-- FileText Icon SVG -->
+                <svg style="width: 1rem; height: 1rem; color: var(--emerald-600);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
+                  <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
+                  <path d="M10 9H8"></path>
+                  <path d="M16 13H8"></path>
+                  <path d="M16 17H8"></path>
+                </svg>
+                Bivariate Data (CSV / TSV)
+              </label>
+
+              <div class="btn-group-sm">
+                <input id="file-input" type="file" accept=".csv,.tsv,.txt" class="hidden" />
+                <button type="button" id="btn-upload" class="btn-sm" title="Upload CSV or TSV file">
+                  <!-- Upload Icon SVG -->
+                  <svg style="width: 0.875rem; height: 0.875rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" x2="12" y1="3" y2="15"></line>
+                  </svg>
+                  Upload
+                </button>
+                <button type="button" id="btn-clear" class="btn-sm btn-clear hidden" title="Clear data">
+                  <!-- RotateCcw Icon SVG -->
+                  <svg style="width: 0.875rem; height: 0.875rem;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                  </svg>
+                </button>
               </div>
             </div>
 
-            <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg">
-              <h3 className="text-sm md:text-base font-bold text-amber-900 mb-1 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" /> Association vs. Causation &amp; Sample Size Rules
-              </h3>
-              <p className="text-amber-900/90 text-sm">
-                A significant <span className="font-mono">χ²</span> test establishes statistical <strong>association</strong>, not <strong>causation</strong> (confounding variables may explain the pattern). Additionally, the asymptotic <span className="font-mono">χ²</span> approximation requires at least <strong>80% of cells to have E ≥ 5</strong> and no cell with <strong>E &lt; 1</strong>.
+            <!-- Sample Presets -->
+            <div class="presets-wrap">
+              <span class="presets-hint">Load example dataset:</span>
+              <div id="presets-container" class="presets-grid"></div>
+            </div>
+
+            <textarea
+              id="csv-input"
+              class="csv-textarea"
+              placeholder="HeaderX,HeaderY&#10;GroupA,Success&#10;GroupA,Failure&#10;GroupB,Success"
+            ></textarea>
+
+            <div class="input-footer">
+              <span>First row = headers. Comma, tab, or semicolon separated.</span>
+              <span id="n-badge" class="n-badge hidden"></span>
+            </div>
+
+            <p id="skipped-warning" class="skipped-banner hidden"></p>
+          </div>
+
+          <!-- Right Column: Results Area -->
+          <div class="results-col">
+            <!-- Empty State -->
+            <div id="empty-state" class="empty-state">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v18"></path>
+                <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+                <path d="M3 9h18"></path>
+                <path d="M3 15h18"></path>
+              </svg>
+              <p class="empty-state-title">No valid bivariate data loaded</p>
+              <p class="empty-state-sub">
+                Paste two-column categorical data on the left, upload a CSV, or select one of the preset datasets.
               </p>
             </div>
-          </div>
-        </section>
 
-        {/* Interactive Calculator */}
-        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="bg-emerald-600 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <Calculator className="text-white w-5 h-5" />
-              <h2 className="text-lg md:text-xl font-semibold text-white">
-                Interactive Bivariate Calculator
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-2 text-xs">
-              <label htmlFor="alpha-select" className="text-emerald-100 font-medium">
-                Significance (α):
-              </label>
-              <select
-                id="alpha-select"
-                value={alpha}
-                onChange={(e) => setAlpha(Number(e.target.value))}
-                className="bg-emerald-700 text-white border border-emerald-500 rounded-md px-2 py-1 font-mono focus:outline-none focus:ring-2 focus:ring-white"
-              >
-                <option value={0.1}>0.10</option>
-                <option value={0.05}>0.05</option>
-                <option value={0.01}>0.01</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="p-6 md:p-8">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {/* Input Area */}
-              <div className="lg:col-span-1 space-y-3">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="csv-input"
-                    className="font-semibold text-slate-800 flex items-center gap-2 text-sm"
-                  >
-                    <FileText className="w-4 h-4 text-emerald-600" />
-                    Bivariate Data (CSV / TSV)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".csv,.tsv,.txt"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 px-2.5 rounded-md transition-colors font-medium flex items-center gap-1"
-                      title="Upload CSV or TSV file"
-                    >
-                      <Upload className="w-3.5 h-3.5" /> Upload
-                    </button>
-                    {rawData && (
-                      <button
-                        type="button"
-                        onClick={() => setRawData('')}
-                        className="text-xs bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 py-1 px-2 rounded-md transition-colors"
-                        title="Clear data"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+            <!-- Active Analysis Content -->
+            <div id="results-content" class="hidden" style="display: flex; flex-direction: column; gap: 1.5rem;">
+              <!-- Cochran's Rule Warning -->
+              <div id="cochran-warning" class="cochran-warning hidden">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                  <path d="M12 9v4"></path>
+                  <path d="M12 17h.01"></path>
+                </svg>
+                <div>
+                  <p class="cochran-title">Low Expected Cell Frequency Warning (Cochran's Rule)</p>
+                  <p id="cochran-desc" class="cochran-desc"></p>
                 </div>
-
-                {/* Sample Presets */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-slate-500">Load example dataset:</span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
-                    {Object.entries(PRESETS).map(([key, preset]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setRawData(preset.csv)}
-                        className="text-left text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 py-1.5 px-3 rounded-lg transition-colors font-medium truncate"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <textarea
-                  id="csv-input"
-                  className="w-full h-64 p-3.5 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none font-mono text-xs leading-relaxed resize-y shadow-inner"
-                  placeholder={'HeaderX,HeaderY\nGroupA,Success\nGroupA,Failure\nGroupB,Success'}
-                  value={rawData}
-                  onChange={(e) => setRawData(e.target.value)}
-                />
-
-                <div className="flex justify-between items-center text-xs text-slate-500">
-                  <span>First row = headers. Comma, tab, or semicolon separated.</span>
-                  {analysis && (
-                    <span className="font-mono font-semibold text-slate-700">
-                      N = {analysis.grandTotal}
-                    </span>
-                  )}
-                </div>
-
-                {analysis && analysis.skippedRows > 0 && (
-                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                    Skipped {analysis.skippedRows} incomplete row{analysis.skippedRows > 1 ? 's' : ''}.
-                  </p>
-                )}
               </div>
 
-              {/* Results Area */}
-              <div className="lg:col-span-2 space-y-6">
-                {!analysis ? (
-                  <div className="h-full flex flex-col items-center justify-center text-slate-400 min-h-[340px] border-2 border-dashed border-slate-200 rounded-xl p-6 text-center">
-                    <TableIcon className="w-12 h-12 mb-3 opacity-50" />
-                    <p className="font-medium text-slate-500">No valid bivariate data loaded</p>
-                    <p className="text-xs mt-1 max-w-sm">
-                      Paste two-column categorical data on the left, upload a CSV, or select one of the preset datasets.
-                    </p>
+              <!-- Contingency Table -->
+              <div>
+                <div class="table-header-row">
+                  <h3 class="section-subhead">Contingency Table</h3>
+                  <div id="view-tabs" class="segmented-tabs">
+                    <button type="button" class="seg-btn active" data-mode="counts">Counts</button>
+                    <button type="button" class="seg-btn" data-mode="row">Row %</button>
+                    <button type="button" class="seg-btn" data-mode="col">Col %</button>
+                    <button type="button" class="seg-btn" data-mode="residuals">Std. Residuals</button>
                   </div>
-                ) : (
-                  <>
-                    {/* Cochran's Rule Warning */}
-                    {analysis.cochranWarning && (
-                      <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-4 flex items-start gap-3 text-xs md:text-sm">
-                        <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                        <div>
-                          <p className="font-semibold">
-                            Low Expected Cell Frequency Warning (Cochran&apos;s Rule)
-                          </p>
-                          <p className="mt-0.5 text-amber-800">
-                            {analysis.cellsBelow5} of {analysis.totalCells} cells (
-                            {((analysis.cellsBelow5 / analysis.totalCells) * 100).toFixed(0)}%) have expected counts &lt; 5
-                            {analysis.cellsBelow1 > 0
-                              ? ` (and ${analysis.cellsBelow1} cell${analysis.cellsBelow1 > 1 ? 's' : ''} < 1)`
-                              : ''}
-                            . The Chi-Square p-value may be inaccurate; consider collecting more data, merging sparse categories, or using Fisher&apos;s Exact Test.
-                          </p>
-                        </div>
+                </div>
+
+                <div class="table-wrapper">
+                  <table id="contingency-table" class="data-table"></table>
+                </div>
+
+                <p id="residuals-note" class="resid-note hidden">
+                  Standardized residuals <span class="font-mono">(O − E) / √E</span> beyond
+                  <span class="font-mono">±2.00</span> highlight cells contributing strongly to dependence.
+                </p>
+              </div>
+
+              <!-- Visual Conditional Distribution Chart -->
+              <div class="dist-card">
+                <div class="dist-header">
+                  <h3 id="dist-title" class="dist-title"></h3>
+                  <div id="dist-legend" class="dist-legend"></div>
+                </div>
+                <div id="dist-bars" class="dist-bars"></div>
+              </div>
+
+              <!-- Expected Table & Test Metrics -->
+              <div class="bottom-grid">
+                <div>
+                  <h3 class="exp-title">Expected Frequencies (E)</h3>
+                  <div class="table-wrapper">
+                    <table id="expected-table" class="exp-table"></table>
+                  </div>
+                </div>
+
+                <div class="metrics-panel">
+                  <div>
+                    <h3 class="metrics-kicker">Hypothesis Test &amp; Effect Size</h3>
+                    <div class="metrics-cards">
+                      <div class="metric-card">
+                        <div class="metric-label">Chi-Square (χ²)</div>
+                        <div id="metric-chisq" class="metric-val">0.0000</div>
                       </div>
-                    )}
-
-                    {/* Contingency Table */}
-                    <div>
-                      <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
-                        <h3 className="text-base md:text-lg font-bold text-slate-800">
-                          Contingency Table
-                        </h3>
-                        <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg">
-                          {[
-                            { id: 'counts', label: 'Counts' },
-                            { id: 'row', label: 'Row %' },
-                            { id: 'col', label: 'Col %' },
-                            { id: 'residuals', label: 'Std. Residuals' }
-                          ].map((tab) => (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              onClick={() => setViewMode(tab.id)}
-                              className={`text-xs px-2.5 py-1 rounded-md transition-all ${
-                                viewMode === tab.id
-                                  ? 'bg-white shadow-sm text-slate-900 font-semibold'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              {tab.label}
-                            </button>
-                          ))}
-                        </div>
+                      <div class="metric-card">
+                        <div class="metric-label">Degrees of Freedom</div>
+                        <div id="metric-df" class="metric-val">0</div>
                       </div>
-
-                      <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
-                        <table className="min-w-full border-collapse bg-white text-sm">
-                          <thead className="bg-slate-50 border-b border-slate-200">
-                            <tr>
-                              <th className="px-4 py-3 text-left font-semibold text-slate-700 border-r border-slate-200">
-                                {analysis.headers[0]} \ {analysis.headers[1]}
-                              </th>
-                              {analysis.yLabels.map((label) => (
-                                <th
-                                  key={label}
-                                  className="px-4 py-3 text-center font-semibold text-slate-700 border-r border-slate-200"
-                                >
-                                  {label}
-                                </th>
-                              ))}
-                              <th className="px-4 py-3 text-center font-bold text-slate-800 bg-slate-100">
-                                Row Total
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {analysis.xLabels.map((xLabel, rIndex) => (
-                              <tr
-                                key={xLabel}
-                                className="border-b border-slate-200 hover:bg-slate-50/70"
-                              >
-                                <td className="px-4 py-3 font-medium text-slate-800 border-r border-slate-200">
-                                  {xLabel}
-                                </td>
-                                {analysis.yLabels.map((_, cIndex) => {
-                                  const val = analysis.matrix[rIndex][cIndex];
-                                  const resid = analysis.stdResiduals[rIndex][cIndex];
-                                  let displayVal = val;
-                                  let cellStyle = 'text-slate-700';
-
-                                  if (viewMode === 'row') {
-                                    displayVal =
-                                      analysis.rowTotals[rIndex] > 0
-                                        ? ((val / analysis.rowTotals[rIndex]) * 100).toFixed(1) + '%'
-                                        : '0.0%';
-                                  } else if (viewMode === 'col') {
-                                    displayVal =
-                                      analysis.colTotals[cIndex] > 0
-                                        ? ((val / analysis.colTotals[cIndex]) * 100).toFixed(1) + '%'
-                                        : '0.0%';
-                                  } else if (viewMode === 'residuals') {
-                                    displayVal = (resid >= 0 ? '+' : '') + resid.toFixed(2);
-                                    if (resid >= 2) cellStyle = 'bg-emerald-50 text-emerald-800 font-semibold';
-                                    else if (resid <= -2) cellStyle = 'bg-rose-50 text-rose-800 font-semibold';
-                                    else cellStyle = 'text-slate-500';
-                                  }
-
-                                  return (
-                                    <td
-                                      key={cIndex}
-                                      className={`px-4 py-3 text-center border-r border-slate-200 font-mono ${cellStyle}`}
-                                    >
-                                      {displayVal}
-                                    </td>
-                                  );
-                                })}
-                                <td className="px-4 py-3 text-center font-semibold text-slate-800 bg-slate-100 font-mono">
-                                  {viewMode === 'row'
-                                    ? '100.0%'
-                                    : viewMode === 'residuals'
-                                    ? '—'
-                                    : analysis.rowTotals[rIndex]}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                          <tfoot className="bg-slate-100 border-t-2 border-slate-200">
-                            <tr>
-                              <td className="px-4 py-3 font-bold text-slate-800 border-r border-slate-200">
-                                Column Total
-                              </td>
-                              {analysis.colTotals.map((tot, cIndex) => (
-                                <td
-                                  key={cIndex}
-                                  className="px-4 py-3 text-center font-semibold text-slate-800 border-r border-slate-200 font-mono"
-                                >
-                                  {viewMode === 'col'
-                                    ? '100.0%'
-                                    : viewMode === 'residuals'
-                                    ? '—'
-                                    : tot}
-                                </td>
-                              ))}
-                              <td className="px-4 py-3 text-center font-bold text-emerald-800 bg-emerald-100 font-mono">
-                                {analysis.grandTotal}
-                              </td>
-                            </tr>
-                          </tfoot>
-                        </table>
+                      <div class="metric-card">
+                        <div class="metric-label">Exact P-Value</div>
+                        <div id="metric-pval" class="metric-val">1.0000</div>
                       </div>
-                      {viewMode === 'residuals' && (
-                        <p className="text-xs text-slate-500 mt-1.5">
-                          Standardized residuals <span className="font-mono">(O − E) / √E</span> beyond{' '}
-                          <span className="font-mono">±2.00</span> highlight cells contributing strongly to dependence.
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Visual Conditional Distribution Chart */}
-                    <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                          <BarChart3 className="w-4 h-4 text-indigo-600" />
-                          Conditional Row Distributions: P({analysis.headers[1]} | {analysis.headers[0]})
-                        </h3>
-                        <div className="flex flex-wrap gap-3 text-xs">
-                          {analysis.yLabels.map((lbl, idx) => (
-                            <span key={lbl} className="flex items-center gap-1.5 text-slate-700">
-                              <span
-                                className={`w-2.5 h-2.5 rounded-sm ${BAR_COLORS[idx % BAR_COLORS.length]}`}
-                              />
-                              {lbl}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="space-y-2.5">
-                        {analysis.xLabels.map((xLabel, rIdx) => {
-                          const rowTot = analysis.rowTotals[rIdx];
-                          return (
-                            <div key={xLabel} className="grid grid-cols-12 items-center gap-3 text-xs">
-                              <div className="col-span-3 sm:col-span-2 font-medium text-slate-700 truncate" title={xLabel}>
-                                {xLabel}
-                              </div>
-                              <div className="col-span-9 sm:col-span-10 h-5 bg-slate-200 rounded-md overflow-hidden flex">
-                                {analysis.yLabels.map((yLabel, cIdx) => {
-                                  const pct = rowTot > 0 ? (analysis.matrix[rIdx][cIdx] / rowTot) * 100 : 0;
-                                  if (pct === 0) return null;
-                                  return (
-                                    <div
-                                      key={yLabel}
-                                      style={{ width: `${pct}%` }}
-                                      className={`${BAR_COLORS[cIdx % BAR_COLORS.length]} h-full flex items-center justify-center text-[10px] font-semibold text-white transition-all`}
-                                      title={`${xLabel} → ${yLabel}: ${pct.toFixed(1)}%`}
-                                    >
-                                      {pct >= 12 ? `${pct.toFixed(0)}%` : ''}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          );
-                        })}
+                      <div class="metric-card">
+                        <div class="metric-label">Cramér's V</div>
+                        <div id="metric-cramers" class="metric-val text-indigo-700">0.000</div>
                       </div>
                     </div>
+                  </div>
 
-                    {/* Expected Table & Test Metrics */}
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-800 mb-2">
-                          Expected Frequencies (E)
-                        </h3>
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
-                          <table className="min-w-full border-collapse bg-white text-xs">
-                            <thead className="bg-slate-50">
-                              <tr>
-                                <th className="px-3 py-2 text-left text-slate-600 border-b border-r">
-                                  {analysis.headers[0]} \ {analysis.headers[1]}
-                                </th>
-                                {analysis.yLabels.map((label) => (
-                                  <th
-                                    key={label}
-                                    className="px-3 py-2 text-center text-slate-600 border-b"
-                                  >
-                                    {label}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {analysis.xLabels.map((xLabel, rIndex) => (
-                                <tr key={xLabel} className="border-b last:border-b-0">
-                                  <td className="px-3 py-2 font-medium text-slate-700 border-r bg-slate-50">
-                                    {xLabel}
-                                  </td>
-                                  {analysis.yLabels.map((_, cIndex) => {
-                                    const expVal = analysis.expected[rIndex][cIndex];
-                                    const isLow = expVal < 5;
-                                    return (
-                                      <td
-                                        key={cIndex}
-                                        className={`px-3 py-2 text-center font-mono ${
-                                          isLow
-                                            ? 'bg-amber-50 text-amber-800 font-semibold'
-                                            : 'text-slate-600'
-                                        }`}
-                                        title={isLow ? 'Expected frequency < 5' : undefined}
-                                      >
-                                        {expVal.toFixed(2)}
-                                      </td>
-                                    );
-                                  })}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 flex flex-col justify-between space-y-4">
-                        <div>
-                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-                            Hypothesis Test &amp; Effect Size
-                          </h3>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="bg-white p-3 rounded-lg border border-slate-200 text-center">
-                              <div className="text-xs text-slate-500 mb-0.5">Chi-Square (χ²)</div>
-                              <div className="text-lg font-bold text-slate-800 font-mono">
-                                {analysis.chiSquare.toFixed(4)}
-                              </div>
-                            </div>
-                            <div className="bg-white p-3 rounded-lg border border-slate-200 text-center">
-                              <div className="text-xs text-slate-500 mb-0.5">Degrees of Freedom</div>
-                              <div className="text-lg font-bold text-slate-800 font-mono">
-                                {analysis.df}
-                              </div>
-                            </div>
-                            <div className="bg-white p-3 rounded-lg border border-slate-200 text-center">
-                              <div className="text-xs text-slate-500 mb-0.5">Exact P-Value</div>
-                              <div
-                                className={`text-lg font-bold font-mono ${
-                                  analysis.pValue < alpha ? 'text-rose-600' : 'text-emerald-600'
-                                }`}
-                              >
-                                {analysis.pValue < 0.0001
-                                  ? '< 0.0001'
-                                  : analysis.pValue.toFixed(4)}
-                              </div>
-                            </div>
-                            <div className="bg-white p-3 rounded-lg border border-slate-200 text-center">
-                              <div className="text-xs text-slate-500 mb-0.5">Cramér&apos;s V</div>
-                              <div className="text-lg font-bold text-indigo-700 font-mono">
-                                {analysis.cramersV.toFixed(3)}{' '}
-                                <span className="text-xs font-sans font-medium text-slate-500">
-                                  ({analysis.effectLabel})
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {analysis.df > 0 ? (
-                          <div
-                            className={`p-3.5 rounded-lg flex gap-3 text-xs md:text-sm ${
-                              analysis.pValue < alpha
-                                ? 'bg-rose-50 text-rose-900 border border-rose-200'
-                                : 'bg-emerald-50 text-emerald-900 border border-emerald-200'
-                            }`}
-                          >
-                            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-                            <p>
-                              <strong>Decision (α = {alpha.toFixed(2)}):</strong>{' '}
-                              {analysis.pValue < alpha ? (
-                                <>
-                                  Reject H₀ (p ={' '}
-                                  {analysis.pValue < 0.0001
-                                    ? '< 0.0001'
-                                    : analysis.pValue.toFixed(4)}
-                                  ). There is statistically significant evidence of a{' '}
-                                  <strong>{analysis.effectLabel.toLowerCase()}</strong> association between{' '}
-                                  <em>{analysis.headers[0]}</em> and <em>{analysis.headers[1]}</em>.
-                                </>
-                              ) : (
-                                <>
-                                  Fail to reject H₀ (p = {analysis.pValue.toFixed(4)}). Insufficient evidence of association;{' '}
-                                  <em>{analysis.headers[0]}</em> and <em>{analysis.headers[1]}</em> are consistent with statistical independence.
-                                </>
-                              )}
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="p-3.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-xs text-center">
-                            Degrees of freedom is 0. At least 2 distinct categories per variable (a 2×2 table) are required to run a Chi-Square test.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
+                  <div id="decision-container"></div>
+                </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
       </div>
-    </div>
-  );
-}
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT STATISTICAL MATH UTILITIES
+    // =========================================================================
+
+    // Lanczos approximation for ln(Gamma(z))
+    function lnGamma(z) {
+      const c = [
+        76.18009172947146,
+        -86.50532032941677,
+        24.01409824083091,
+        -1.231739572450155,
+        0.001208650973866179,
+        -0.000005395239384953
+      ];
+      let x = z;
+      let y = z;
+      let tmp = x + 5.5;
+      tmp -= (x + 0.5) * Math.log(tmp);
+      let ser = 1.000000000190015;
+      for (let j = 0; j < 6; j++) {
+        ser += c[j] / ++y;
+      }
+      return -tmp + Math.log((2.5066282746310005 * ser) / x);
+    }
+
+    // Regularized upper incomplete gamma function Q(a, x) = 1 - P(a, x)
+    function regularizedGammaQ(a, x) {
+      if (x <= 0) return 1;
+      if (a <= 0) return 0;
+
+      if (x < a + 1) {
+        // Series representation for P(a, x)
+        let ap = a;
+        let sum = 1.0 / a;
+        let del = sum;
+        for (let n = 1; n <= 200; n++) {
+          ap += 1;
+          del *= x / ap;
+          sum += del;
+          if (Math.abs(del) < Math.abs(sum) * 1e-14) break;
+        }
+        const p = sum * Math.exp(-x + a * Math.log(x) - lnGamma(a));
+        return Math.max(0, Math.min(1, 1 - p));
+      } else {
+        // Lentz's continued fraction for Q(a, x)
+        let b = x + 1 - a;
+        let c = 1 / 1e-30;
+        let d = 1 / b;
+        let h = d;
+        for (let i = 1; i <= 200; i++) {
+          const an = -i * (i - a);
+          b += 2;
+          d = an * d + b;
+          if (Math.abs(d) < 1e-30) d = 1e-30;
+          c = b + an / c;
+          if (Math.abs(c) < 1e-30) c = 1e-30;
+          d = 1 / d;
+          const del = d * c;
+          h *= del;
+          if (Math.abs(del - 1.0) < 1e-14) break;
+        }
+        const q = Math.exp(-x + a * Math.log(x) - lnGamma(a)) * h;
+        return Math.max(0, Math.min(1, q));
+      }
+    }
+
+    // Exact Chi-Square P-Value: P(X >= chiSq) = Q(df / 2, chiSq / 2)
+    function getChiSquarePValue(chiSq, df) {
+      if (df < 1 || chiSq <= 0) return 1;
+      return regularizedGammaQ(df / 2, chiSq / 2);
+    }
+
+    // Generate clean CSV from contingency counts
+    function buildCSVFromCounts(headerX, headerY, rows, cols, counts) {
+      const lines = [`${headerX},${headerY}`];
+      rows.forEach((rLabel, rIdx) => {
+        cols.forEach((cLabel, cIdx) => {
+          for (let i = 0; i < counts[rIdx][cIdx]; i++) {
+            lines.push(`${rLabel},${cLabel}`);
+          }
+        });
+      });
+      return lines.join('\n');
+    }
+
+    // =========================================================================
+    // 2. PRESETS & CONSTANTS
+    // =========================================================================
+    const PRESETS = {
+      dependent: {
+        label: 'Dependent (Diet vs. Outcome, N=120)',
+        csv: buildCSVFromCounts(
+          'Diet',
+          'Outcome',
+          ['Mediterranean', 'Vegan', 'Keto', 'Standard'],
+          ['Improved', 'No Change', 'Worsened'],
+          [
+            [18, 8, 4],
+            [16, 9, 5],
+            [12, 10, 8],
+            [5, 11, 14]
+          ]
+        )
+      },
+      independent: {
+        label: 'Independent (Ad Layout vs. Action, N=120)',
+        csv: buildCSVFromCounts(
+          'Ad Layout',
+          'User Action',
+          ['Banner Top', 'Sidebar', 'In-Feed'],
+          ['Clicked', 'Ignored'],
+          [
+            [12, 28],
+            [11, 29],
+            [13, 27]
+          ]
+        )
+      }
+    };
+
+    const BAR_COLORS = [
+      '#10b981', // emerald-500
+      '#0ea5e9', // sky-500
+      '#f59e0b', // amber-500
+      '#f43f5e', // rose-500
+      '#8b5cf6', // violet-500
+      '#14b8a6'  // teal-500
+    ];
+
+    // =========================================================================
+    // 3. APPLICATION STATE & CORE ANALYSIS ENGINE
+    // =========================================================================
+    const appState = {
+      rawData: '',
+      viewMode: 'counts', // 'counts' | 'row' | 'col' | 'residuals'
+      alpha: 0.05,
+      analysis: null
+    };
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function computeAnalysis(rawData) {
+      if (!rawData || !rawData.trim()) return null;
+
+      // Auto-detect delimiter (tab, semicolon, or comma) from first non-empty line
+      const rawLines = rawData
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+
+      if (rawLines.length < 2) return null;
+
+      const firstLine = rawLines[0];
+      const delimiter = firstLine.includes('\t')
+        ? '\t'
+        : firstLine.includes(';') && !firstLine.includes(',')
+        ? ';'
+        : ',';
+
+      const splitRow = (line) =>
+        line.split(delimiter).map((cell) => cell.trim().replace(/^["']|["']$/g, ''));
+
+      const headers = splitRow(rawLines[0]);
+      if (headers.length < 2 || !headers[0] || !headers[1]) return null;
+
+      let skippedRows = 0;
+      const validPairs = [];
+
+      for (let i = 1; i < rawLines.length; i++) {
+        const cols = splitRow(rawLines[i]);
+        if (cols.length >= 2 && cols[0] !== '' && cols[1] !== '') {
+          validPairs.push([cols[0], cols[1]]);
+        } else {
+          skippedRows++;
+        }
+      }
+
+      if (validPairs.length === 0) return null;
+
+      const xLabels = Array.from(new Set(validPairs.map((r) => r[0])));
+      const yLabels = Array.from(new Set(validPairs.map((r) => r[1])));
+
+      const xIndexMap = new Map(xLabels.map((lbl, idx) => [lbl, idx]));
+      const yIndexMap = new Map(yLabels.map((lbl, idx) => [lbl, idx]));
+
+      // Build Contingency Matrix
+      const matrix = Array.from({ length: xLabels.length }, () =>
+        Array(yLabels.length).fill(0)
+      );
+      validPairs.forEach(([xVal, yVal]) => {
+        matrix[xIndexMap.get(xVal)][yIndexMap.get(yVal)]++;
+      });
+
+      // Marginals
+      const rowTotals = matrix.map((row) => row.reduce((a, b) => a + b, 0));
+      const colTotals = Array(yLabels.length).fill(0);
+      matrix.forEach((row) => {
+        row.forEach((val, c) => {
+          colTotals[c] += val;
+        });
+      });
+      const grandTotal = rowTotals.reduce((a, b) => a + b, 0);
+
+      // Expected Frequencies, Chi-Square & Standardized Residuals
+      const expected = Array.from({ length: xLabels.length }, () =>
+        Array(yLabels.length).fill(0)
+      );
+      const stdResiduals = Array.from({ length: xLabels.length }, () =>
+        Array(yLabels.length).fill(0)
+      );
+
+      let chiSquare = 0;
+      let cellsBelow5 = 0;
+      let cellsBelow1 = 0;
+
+      for (let r = 0; r < xLabels.length; r++) {
+        for (let c = 0; c < yLabels.length; c++) {
+          const exp = (rowTotals[r] * colTotals[c]) / grandTotal;
+          expected[r][c] = exp;
+          if (exp < 5) cellsBelow5++;
+          if (exp < 1) cellsBelow1++;
+
+          if (exp > 0) {
+            const diff = matrix[r][c] - exp;
+            chiSquare += (diff * diff) / exp;
+            stdResiduals[r][c] = diff / Math.sqrt(exp);
+          }
+        }
+      }
+
+      const totalCells = xLabels.length * yLabels.length;
+      const df = (xLabels.length - 1) * (yLabels.length - 1);
+      const pValue = getChiSquarePValue(chiSquare, df);
+
+      // Effect Size: Cramér's V & Cohen's w
+      const minDim = Math.min(xLabels.length - 1, yLabels.length - 1);
+      const cramersV =
+        minDim > 0 && grandTotal > 0
+          ? Math.sqrt(chiSquare / (grandTotal * minDim))
+          : 0;
+      const cohensW = grandTotal > 0 ? Math.sqrt(chiSquare / grandTotal) : 0;
+
+      let effectLabel = 'Negligible';
+      if (cohensW >= 0.5) effectLabel = 'Strong';
+      else if (cohensW >= 0.3) effectLabel = 'Moderate';
+      else if (cohensW >= 0.1) effectLabel = 'Weak';
+
+      const cochranWarning =
+        df > 0 && (cellsBelow1 > 0 || cellsBelow5 / totalCells > 0.2);
+
+      return {
+        headers,
+        xLabels,
+        yLabels,
+        matrix,
+        rowTotals,
+        colTotals,
+        grandTotal,
+        expected,
+        stdResiduals,
+        chiSquare,
+        df,
+        pValue,
+        cramersV,
+        effectLabel,
+        cellsBelow5,
+        cellsBelow1,
+        totalCells,
+        cochranWarning,
+        skippedRows
+      };
+    }
+
+    // =========================================================================
+    // 4. DOM RENDERING FUNCTIONS
+    // =========================================================================
+    function renderAll() {
+      const { rawData, viewMode, alpha } = appState;
+      const analysis = computeAnalysis(rawData);
+      appState.analysis = analysis;
+
+      // Toggle Clear button visibility
+      const btnClear = document.getElementById('btn-clear');
+      if (rawData.length > 0) {
+        btnClear.classList.remove('hidden');
+      } else {
+        btnClear.classList.add('hidden');
+      }
+
+      // Toggle N badge and skipped rows warning
+      const nBadge = document.getElementById('n-badge');
+      const skippedWarn = document.getElementById('skipped-warning');
+      const emptyState = document.getElementById('empty-state');
+      const resultsContent = document.getElementById('results-content');
+
+      if (!analysis) {
+        nBadge.classList.add('hidden');
+        skippedWarn.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        resultsContent.classList.add('hidden');
+        return;
+      }
+
+      nBadge.textContent = `N = ${analysis.grandTotal}`;
+      nBadge.classList.remove('hidden');
+
+      if (analysis.skippedRows > 0) {
+        skippedWarn.textContent = `Skipped ${analysis.skippedRows} incomplete row${analysis.skippedRows > 1 ? 's' : ''}.`;
+        skippedWarn.classList.remove('hidden');
+      } else {
+        skippedWarn.classList.add('hidden');
+      }
+
+      emptyState.classList.add('hidden');
+      resultsContent.classList.remove('hidden');
+
+      // 1. Cochran's Rule Warning
+      const cochranBox = document.getElementById('cochran-warning');
+      if (analysis.cochranWarning) {
+        const pctBelow5 = ((analysis.cellsBelow5 / analysis.totalCells) * 100).toFixed(0);
+        const below1Text = analysis.cellsBelow1 > 0
+          ? ` (and ${analysis.cellsBelow1} cell${analysis.cellsBelow1 > 1 ? 's' : ''} < 1)`
+          : '';
+        document.getElementById('cochran-desc').textContent =
+          `${analysis.cellsBelow5} of ${analysis.totalCells} cells (${pctBelow5}%) have expected counts < 5${below1Text}. The Chi-Square p-value may be inaccurate; consider collecting more data, merging sparse categories, or using Fisher's Exact Test.`;
+        cochranBox.classList.remove('hidden');
+      } else {
+        cochranBox.classList.add('hidden');
+      }
+
+      // 2. Segmented Tab Active State & Residuals Note
+      document.querySelectorAll('#view-tabs .seg-btn').forEach((btn) => {
+        if (btn.dataset.mode === viewMode) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      });
+
+      const residNote = document.getElementById('residuals-note');
+      if (viewMode === 'residuals') {
+        residNote.classList.remove('hidden');
+      } else {
+        residNote.classList.add('hidden');
+      }
+
+      // 3. Render Contingency Table
+      renderContingencyTable(analysis, viewMode);
+
+      // 4. Render Conditional Row Distributions Chart
+      renderConditionalChart(analysis);
+
+      // 5. Render Expected Frequencies Table
+      renderExpectedTable(analysis);
+
+      // 6. Render Hypothesis Test Metrics & Decision Box
+      renderMetricsAndDecision(analysis, alpha);
+    }
+
+    function renderContingencyTable(analysis, viewMode) {
+      const tableEl = document.getElementById('contingency-table');
+      const headerCorner = `${escapeHTML(analysis.headers[0])} \\ ${escapeHTML(analysis.headers[1])}`;
+
+      let theadHTML = `<thead><tr><th class="th-corner">${headerCorner}</th>`;
+      analysis.yLabels.forEach((lbl) => {
+        theadHTML += `<th class="th-col">${escapeHTML(lbl)}</th>`;
+      });
+      theadHTML += `<th class="th-total">Row Total</th></tr></thead>`;
+
+      let tbodyHTML = `<tbody>`;
+      analysis.xLabels.forEach((xLabel, rIndex) => {
+        tbodyHTML += `<tr><td class="td-row-label">${escapeHTML(xLabel)}</td>`;
+        analysis.yLabels.forEach((_, cIndex) => {
+          const val = analysis.matrix[rIndex][cIndex];
+          const resid = analysis.stdResiduals[rIndex][cIndex];
+          let displayVal = val;
+          let extraClass = '';
+
+          if (viewMode === 'row') {
+            displayVal = analysis.rowTotals[rIndex] > 0
+              ? ((val / analysis.rowTotals[rIndex]) * 100).toFixed(1) + '%'
+              : '0.0%';
+          } else if (viewMode === 'col') {
+            displayVal = analysis.colTotals[cIndex] > 0
+              ? ((val / analysis.colTotals[cIndex]) * 100).toFixed(1) + '%'
+              : '0.0%';
+          } else if (viewMode === 'residuals') {
+            displayVal = (resid >= 0 ? '+' : '') + resid.toFixed(2);
+            if (resid >= 2) extraClass = 'resid-pos';
+            else if (resid <= -2) extraClass = 'resid-neg';
+            else extraClass = 'resid-neutral';
+          }
+
+          tbodyHTML += `<td class="td-cell ${extraClass}">${displayVal}</td>`;
+        });
+
+        const rowTotDisplay = viewMode === 'row'
+          ? '100.0%'
+          : viewMode === 'residuals'
+          ? '—'
+          : analysis.rowTotals[rIndex];
+        tbodyHTML += `<td class="td-row-total">${rowTotDisplay}</td></tr>`;
+      });
+      tbodyHTML += `</tbody>`;
+
+      let tfootHTML = `<tfoot><tr><td>Column Total</td>`;
+      analysis.colTotals.forEach((tot) => {
+        const colTotDisplay = viewMode === 'col'
+          ? '100.0%'
+          : viewMode === 'residuals'
+          ? '—'
+          : tot;
+        tfootHTML += `<td>${colTotDisplay}</td>`;
+      });
+      tfootHTML += `<td class="td-grand-total">${analysis.grandTotal}</td></tr></tfoot>`;
+
+      tableEl.innerHTML = theadHTML + tbodyHTML + tfootHTML;
+    }
+
+    function renderConditionalChart(analysis) {
+      const titleEl = document.getElementById('dist-title');
+      titleEl.innerHTML = `
+        <svg style="width: 1rem; height: 1rem; color: var(--indigo-600); flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3v18h18"></path>
+          <path d="M18 17V9"></path>
+          <path d="M13 17V5"></path>
+          <path d="M8 17v-3"></path>
+        </svg>
+        Conditional Row Distributions: P(${escapeHTML(analysis.headers[1])} | ${escapeHTML(analysis.headers[0])})
+      `;
+
+      const legendEl = document.getElementById('dist-legend');
+      legendEl.innerHTML = analysis.yLabels
+        .map((lbl, idx) => {
+          const color = BAR_COLORS[idx % BAR_COLORS.length];
+          return `
+            <span class="legend-item">
+              <span class="legend-swatch" style="background-color: ${color};"></span>
+              ${escapeHTML(lbl)}
+            </span>
+          `;
+        })
+        .join('');
+
+      const barsEl = document.getElementById('dist-bars');
+      barsEl.innerHTML = analysis.xLabels
+        .map((xLabel, rIdx) => {
+          const rowTot = analysis.rowTotals[rIdx];
+          const segmentsHTML = analysis.yLabels
+            .map((yLabel, cIdx) => {
+              const pct = rowTot > 0 ? (analysis.matrix[rIdx][cIdx] / rowTot) * 100 : 0;
+              if (pct === 0) return '';
+              const color = BAR_COLORS[cIdx % BAR_COLORS.length];
+              const labelText = pct >= 12 ? `${pct.toFixed(0)}%` : '';
+              const tooltip = `${escapeHTML(xLabel)} → ${escapeHTML(yLabel)}: ${pct.toFixed(1)}%`;
+              return `<div class="bar-segment" style="width: ${pct}%; background-color: ${color};" title="${tooltip}">${labelText}</div>`;
+            })
+            .join('');
+
+          return `
+            <div class="bar-row">
+              <div class="bar-label" title="${escapeHTML(xLabel)}">${escapeHTML(xLabel)}</div>
+              <div class="bar-track">${segmentsHTML}</div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderExpectedTable(analysis) {
+      const expTable = document.getElementById('expected-table');
+      const headerCorner = `${escapeHTML(analysis.headers[0])} \\ ${escapeHTML(analysis.headers[1])}`;
+
+      let theadHTML = `<thead><tr><th>${headerCorner}</th>`;
+      analysis.yLabels.forEach((lbl) => {
+        theadHTML += `<th>${escapeHTML(lbl)}</th>`;
+      });
+      theadHTML += `</tr></thead>`;
+
+      let tbodyHTML = `<tbody>`;
+      analysis.xLabels.forEach((xLabel, rIndex) => {
+        tbodyHTML += `<tr><td>${escapeHTML(xLabel)}</td>`;
+        analysis.yLabels.forEach((_, cIndex) => {
+          const expVal = analysis.expected[rIndex][cIndex];
+          const isLow = expVal < 5;
+          const titleAttr = isLow ? ' title="Expected frequency < 5"' : '';
+          const classAttr = isLow ? 'exp-cell exp-low' : 'exp-cell';
+          tbodyHTML += `<td class="${classAttr}"${titleAttr}>${expVal.toFixed(2)}</td>`;
+        });
+        tbodyHTML += `</tr>`;
+      });
+      tbodyHTML += `</tbody>`;
+
+      expTable.innerHTML = theadHTML + tbodyHTML;
+    }
+
+    function renderMetricsAndDecision(analysis, alpha) {
+      document.getElementById('metric-chisq').textContent = analysis.chiSquare.toFixed(4);
+      document.getElementById('metric-df').textContent = analysis.df;
+
+      const pvalEl = document.getElementById('metric-pval');
+      pvalEl.textContent = analysis.pValue < 0.0001 ? '< 0.0001' : analysis.pValue.toFixed(4);
+      pvalEl.className = `metric-val ${analysis.pValue < alpha ? 'text-rose-600' : 'text-emerald-600'}`;
+
+      document.getElementById('metric-cramers').innerHTML =
+        `${analysis.cramersV.toFixed(3)} <span class="effect-sublabel">(${analysis.effectLabel})</span>`;
+
+      const decisionEl = document.getElementById('decision-container');
+      if (analysis.df > 0) {
+        const isReject = analysis.pValue < alpha;
+        const pFormatted = analysis.pValue < 0.0001 ? '< 0.0001' : analysis.pValue.toFixed(4);
+        const h0 = escapeHTML(analysis.headers[0]);
+        const h1 = escapeHTML(analysis.headers[1]);
+
+        const bodyText = isReject
+          ? `Reject H₀ (p = ${pFormatted}). There is statistically significant evidence of a <strong>${analysis.effectLabel.toLowerCase()}</strong> association between <em>${h0}</em> and <em>${h1}</em>.`
+          : `Fail to reject H₀ (p = ${analysis.pValue.toFixed(4)}). Insufficient evidence of association; <em>${h0}</em> and <em>${h1}</em> are consistent with statistical independence.`;
+
+        decisionEl.innerHTML = `
+          <div class="decision-box ${isReject ? 'decision-reject' : 'decision-accept'}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="m9 12 2 2 4-4"></path>
+            </svg>
+            <p><strong>Decision (α = ${alpha.toFixed(2)}):</strong> ${bodyText}</p>
+          </div>
+        `;
+      } else {
+        decisionEl.innerHTML = `
+          <div class="decision-zero-df">
+            Degrees of freedom is 0. At least 2 distinct categories per variable (a 2×2 table) are required to run a Chi-Square test.
+          </div>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // 5. EVENT BINDINGS & INITIALIZATION
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      const csvInput = document.getElementById('csv-input');
+      const fileInput = document.getElementById('file-input');
+      const btnUpload = document.getElementById('btn-upload');
+      const btnClear = document.getElementById('btn-clear');
+      const alphaSelect = document.getElementById('alpha-select');
+      const presetsContainer = document.getElementById('presets-container');
+
+      // Populate Preset Buttons
+      Object.entries(PRESETS).forEach(([key, preset]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-preset';
+        btn.textContent = preset.label;
+        btn.addEventListener('click', () => {
+          appState.rawData = preset.csv;
+          csvInput.value = preset.csv;
+          renderAll();
+        });
+        presetsContainer.appendChild(btn);
+      });
+
+      // Textarea Live Input
+      csvInput.addEventListener('input', (e) => {
+        appState.rawData = e.target.value;
+        renderAll();
+      });
+
+      // File Upload Handling
+      btnUpload.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          if (typeof evt.target?.result === 'string') {
+            appState.rawData = evt.target.result;
+            csvInput.value = evt.target.result;
+            renderAll();
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Clear / Reset Button
+      btnClear.addEventListener('click', () => {
+        appState.rawData = '';
+        csvInput.value = '';
+        renderAll();
+      });
+
+      // Significance Level Selector
+      alphaSelect.addEventListener('change', (e) => {
+        appState.alpha = Number(e.target.value);
+        renderAll();
+      });
+
+      // Contingency Table View Mode Segmented Tabs
+      document.getElementById('view-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        appState.viewMode = btn.dataset.mode;
+        renderAll();
+      });
+
+      // Initial render
+      renderAll();
+    });
+  </script>
+</body>
+</html>
