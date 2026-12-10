@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stochastic Processes & Regression Lab</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- KaTeX CSS & JS for Crisp Mathematical Proofs -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            paper: '#faf9f6',
+            card: '#ffffff',
+            borderwarm: '#e5e0d8',
+            charcoal: '#2b2927',
+            muted: '#6b665f',
+            sage: {
+              DEFAULT: '#5e7a47',
+              light: '#eef3ea',
+              dark: '#4a6237',
+              border: '#c7d5bc',
+            },
+            terracotta: {
+              DEFAULT: '#8b6d53',
+              light: '#f5efe9',
+              dark: '#6e543f',
+              border: '#dccbbd',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #faf9f6;
+      color: #2b2927;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Custom range sliders styled to match warm academic palette */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #e5e0d8;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #5e7a47;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(43, 41, 39, 0.28);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #4a6237;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #5e7a47;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(43, 41, 39, 0.28);
+    }
+
+    .terracotta-slider::-webkit-slider-thumb {
+      background: #8b6d53 !important;
+    }
+    .terracotta-slider::-webkit-slider-thumb:hover {
+      background: #6e543f !important;
+    }
+
+    .canvas-container {
+      position: relative;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      border-radius: 0.5rem;
+    }
+
+    /* KaTeX overflow safeguard on narrow screens */
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 0.35rem 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Academic Navigation Header -->
+  <header class="sticky top-0 z-30 bg-[#ffffff]/95 backdrop-blur border-b border-borderwarm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-sage text-white flex items-center justify-center font-mono font-bold text-base shadow-sm shrink-0">
+          ∑λ
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-charcoal leading-tight">
+            Stochastic Processes &amp; Regression Lab
+          </h1>
+          <p class="text-xs text-muted">
+            Monte Carlo Simulation, Distributional Theory &amp; Polynomial Least Squares
+          </p>
+        </div>
+      </div>
+
+      <!-- View Switcher Tabs -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-paper p-1 rounded-xl border border-borderwarm self-start md:self-auto" role="tablist">
+        <button id="tab-ex1" onclick="switchView('ex1')" role="tab"
+          class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-sage text-white shadow-sm">
+          Exercise 1: Poisson Process
+        </button>
+        <button id="tab-ex2" onclick="switchView('ex2')" role="tab"
+          class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-charcoal hover:bg-white">
+          Exercise 2: Parabolic Regression
+        </button>
+        <button id="tab-both" onclick="switchView('both')" role="tab"
+          class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-charcoal hover:bg-white">
+          Both Exercises
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-12">
+
+    <!-- ===================================================================== -->
+    <!-- EXERCISE 1: HOMOGENEOUS POISSON PROCESS                               -->
+    <!-- ===================================================================== -->
+    <section id="section-ex1" class="space-y-6">
+      <!-- Exercise Header Card -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 sm:p-6 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sage-light text-sage border border-sage-border">
+            Exercise 1 &bull; Counting Processes
+          </span>
+          <span class="text-xs font-mono text-muted">
+            $N(t) \sim \mathrm{Poisson}(\lambda t), \quad T_i \stackrel{\text{i.i.d.}}{\sim} \mathrm{Exp}(\lambda), \quad S_k \sim \mathrm{Erlang}(k, \lambda)$
+          </span>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold text-charcoal">
+          Homogeneous Poisson Process Simulation &amp; Distributional Proofs
+        </h2>
+        <p class="mt-1.5 text-sm text-muted leading-relaxed">
+          We simulate $M$ independent sample paths of a Poisson counting process $\{N(t), t \ge 0\}$ with intensity $\lambda > 0$ using inverse-transform sampling $T_i = -\frac{1}{\lambda}\ln(1 - U_i)$, compare empirical densities of interarrival times $T_i$ and $k$-th arrival times $S_k = \sum_{i=1}^k T_i$ against their exact theoretical PDFs, and derive both distributions from first principles.
+        </p>
+      </div>
+
+      <!-- Interactive Controls Panel -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-borderwarm">
+          <h3 class="text-sm font-semibold uppercase tracking-wider text-charcoal flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sage"></span>
+            Simulation Parameters
+          </h3>
+          <button id="btn-resim-ex1"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sage hover:bg-sage-dark text-white text-xs sm:text-sm font-medium shadow-xs transition active:scale-[0.99] cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Resimulate Paths
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <!-- Rate Lambda -->
+          <div class="bg-paper rounded-lg p-3.5 border border-borderwarm">
+            <div class="flex items-center justify-between mb-2">
+              <label for="ex1-lambda-num" class="text-xs font-semibold text-charcoal">
+                Arrival Rate ($\lambda$)
+              </label>
+              <input id="ex1-lambda-num" type="number" min="0.5" max="10" step="0.1" value="2.5"
+                class="w-16 px-2 py-0.5 text-right font-mono text-xs font-semibold bg-white border border-borderwarm rounded text-sage focus:outline-none focus:border-sage" />
+            </div>
+            <input id="ex1-lambda-range" type="range" min="0.5" max="10" step="0.1" value="2.5" class="w-full" />
+            <div class="flex justify-between text-[11px] text-muted mt-1 font-mono">
+              <span>0.5</span>
+              <span>events / unit t</span>
+              <span>10.0</span>
+            </div>
+          </div>
+
+          <!-- Arrival Index k -->
+          <div class="bg-paper rounded-lg p-3.5 border border-borderwarm">
+            <div class="flex items-center justify-between mb-2">
+              <label for="ex1-k-num" class="text-xs font-semibold text-charcoal">
+                Arrival Index ($k$ for $S_k$)
+              </label>
+              <input id="ex1-k-num" type="number" min="1" max="15" step="1" value="4"
+                class="w-16 px-2 py-0.5 text-right font-mono text-xs font-semibold bg-white border border-borderwarm rounded text-terracotta focus:outline-none focus:border-terracotta" />
+            </div>
+            <input id="ex1-k-range" type="range" min="1" max="15" step="1" value="4" class="w-full terracotta-slider" />
+            <div class="flex justify-between text-[11px] text-muted mt-1 font-mono">
+              <span>k = 1</span>
+              <span>Erlang shape</span>
+              <span>k = 15</span>
+            </div>
+          </div>
+
+          <!-- Trajectories M -->
+          <div class="bg-paper rounded-lg p-3.5 border border-borderwarm">
+            <div class="flex items-center justify-between mb-2">
+              <label for="ex1-m-select" class="text-xs font-semibold text-charcoal">
+                Monte Carlo Runs ($M$)
+              </label>
+              <span id="ex1-m-badge" class="font-mono text-xs font-semibold text-charcoal">5,000</span>
+            </div>
+            <select id="ex1-m-select"
+              class="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-borderwarm rounded-md text-charcoal focus:outline-none focus:border-sage">
+              <option value="1000">1,000 trajectories</option>
+              <option value="2500">2,500 trajectories</option>
+              <option value="5000" selected>5,000 trajectories</option>
+              <option value="10000">10,000 trajectories</option>
+              <option value="20000">20,000 trajectories</option>
+            </select>
+            <div class="text-[11px] text-muted mt-1.5 font-mono">
+              Independent i.i.d. realizations
+            </div>
+          </div>
+
+          <!-- Time Horizon T -->
+          <div class="bg-paper rounded-lg p-3.5 border border-borderwarm">
+            <div class="flex items-center justify-between mb-2">
+              <label for="ex1-t-range" class="text-xs font-semibold text-charcoal">
+                Time Horizon ($T$)
+              </label>
+              <span id="ex1-t-val" class="font-mono text-xs font-semibold text-sage">5.0</span>
+            </div>
+            <input id="ex1-t-range" type="range" min="2" max="15" step="0.5" value="5" class="w-full" />
+            <div class="flex justify-between text-[11px] text-muted mt-1 font-mono">
+              <span>2.0</span>
+              <span>$\mathbb{E}[N(T)] = \lambda T$</span>
+              <span>15.0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Three High-DPI Canvas Plots -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Plot A: Sample Trajectories -->
+        <div class="bg-card rounded-xl border border-borderwarm p-4 shadow-xs flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+              <span class="text-[11px] font-mono uppercase tracking-wider text-sage font-semibold">Plot A &bull; Counting Paths</span>
+              <h4 class="text-sm font-bold text-charcoal">Sample Trajectories $N(t)$ on $[0, T]$</h4>
+            </div>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-paper border border-borderwarm text-muted">8 paths</span>
+          </div>
+          <p class="text-xs text-muted mb-3">
+            Càdlàg step functions jumping by $+1$ at arrival times $S_k$, compared with $\mathbb{E}[N(t)] = \lambda t$.
+          </p>
+          <div class="canvas-container flex-1 min-h-[250px]">
+            <canvas id="canvas-ex1-paths"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot B: Interarrival Times T_i -->
+        <div class="bg-card rounded-xl border border-borderwarm p-4 shadow-xs flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+              <span class="text-[11px] font-mono uppercase tracking-wider text-sage font-semibold">Plot B &bull; Interarrival Times</span>
+              <h4 class="text-sm font-bold text-charcoal">Density of $T_i = S_i - S_{i-1}$</h4>
+            </div>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-sage-light border border-sage-border text-sage">$\mathrm{Exp}(\lambda)$</span>
+          </div>
+          <p class="text-xs text-muted mb-3">
+            Empirical normalized histogram vs. theoretical PDF $f_T(t) = \lambda e^{-\lambda t}$ for $t \ge 0$.
+          </p>
+          <div class="canvas-container flex-1 min-h-[250px]">
+            <canvas id="canvas-ex1-inter"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot C: k-th Arrival Time S_k -->
+        <div class="bg-card rounded-xl border border-borderwarm p-4 shadow-xs flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+              <span class="text-[11px] font-mono uppercase tracking-wider text-terracotta font-semibold">Plot C &bull; $k$-th Arrival Time</span>
+              <h4 class="text-sm font-bold text-charcoal">Density of $S_k = \sum_{i=1}^k T_i$</h4>
+            </div>
+            <span id="plotc-badge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-terracotta-light border border-terracotta-border text-terracotta">$\mathrm{Erlang}(4, \lambda)$</span>
+          </div>
+          <p class="text-xs text-muted mb-3">
+            Empirical density vs. Erlang/Gamma PDF $f_{S_k}(s) = \frac{\lambda^k s^{k-1} e^{-\lambda s}}{(k-1)!}$ for $s \ge 0$.
+          </p>
+          <div class="canvas-container flex-1 min-h-[250px]">
+            <canvas id="canvas-ex1-arrival"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quantitative Comparison Table -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-charcoal">Empirical vs. Theoretical Moments &amp; Goodness-of-Fit</h3>
+            <p class="text-xs text-muted">
+              Computed across all $M$ simulated trajectories ($D_M = \sup_x |F_M(x) - F(x)|$ is the two-sided Kolmogorov–Smirnov distance).
+            </p>
+          </div>
+          <span id="ex1-sample-summary" class="text-xs font-mono bg-paper px-3 py-1 rounded-md border border-borderwarm text-charcoal"></span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-borderwarm bg-paper text-muted font-semibold">
+                <th class="py-2.5 px-3 rounded-tl-lg">Random Variable</th>
+                <th class="py-2.5 px-3">Distribution</th>
+                <th class="py-2.5 px-3 text-right">Empirical Mean</th>
+                <th class="py-2.5 px-3 text-right">Theoretical Mean</th>
+                <th class="py-2.5 px-3 text-right">Empirical Var</th>
+                <th class="py-2.5 px-3 text-right">Theoretical Var</th>
+                <th class="py-2.5 px-3 text-right">Emp / Theo SD</th>
+                <th class="py-2.5 px-3 text-right rounded-tr-lg">KS Distance $D_M$</th>
+              </tr>
+            </thead>
+            <tbody id="ex1-stats-tbody" class="divide-y divide-borderwarm font-mono text-xs">
+              <!-- Populated dynamically by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Rigorous Mathematical Proofs Section -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 sm:p-7 shadow-xs space-y-6">
+        <div class="border-b border-borderwarm pb-3">
+          <span class="text-xs font-mono uppercase tracking-wider text-sage font-semibold">Theoretical Foundations</span>
+          <h3 class="text-lg sm:text-xl font-bold text-charcoal mt-0.5">
+            Rigorous Proofs of Interarrival &amp; Arrival Time Distributions
+          </h3>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Proof 1 -->
+          <div class="bg-paper rounded-xl p-5 border border-borderwarm space-y-3 text-sm leading-relaxed text-charcoal">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-base text-sage">Theorem 1: Interarrival Times are i.i.d. $\mathrm{Exp}(\lambda)$</h4>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-white border border-borderwarm text-muted">Proof 1</span>
+            </div>
+            <p>
+              Let $\{N(t), t \ge 0\}$ be a homogeneous Poisson process with rate $\lambda > 0$, defined by:
+            </p>
+            <ol class="list-decimal list-inside space-y-1 text-xs sm:text-sm text-charcoal/90 pl-1">
+              <li>$N(0) = 0$ almost surely.</li>
+              <li><strong>Independent increments:</strong> For $0 \le t_0 < t_1 < \dots < t_n$, the increments $N(t_j) - N(t_{j-1})$ are mutually independent.</li>
+              <li><strong>Stationary Poisson increments:</strong> For $s, t \ge 0$, $N(t+s) - N(s) \sim \mathrm{Poisson}(\lambda t)$, i.e.,
+                $$\mathbb{P}(N(t+s) - N(s) = m) = \frac{(\lambda t)^m e^{-\lambda t}}{m!}, \quad m = 0, 1, 2, \dots$$
+              </li>
+            </ol>
+            <p>
+              <strong>Step 1 (Distribution of $T_1$):</strong> Define the first arrival time $T_1 = S_1 = \inf\{t > 0 : N(t) \ge 1\}$. The event $\{T_1 > t\}$ occurs if and only if no arrivals occur in $(0, t]$, which is $\{N(t) = 0\}$. Hence, for any $t \ge 0$:
+              $$\mathbb{P}(T_1 > t) = \mathbb{P}(N(t) = 0) = \frac{(\lambda t)^0 e^{-\lambda t}}{0!} = e^{-\lambda t}.$$
+              Therefore, $F_{T_1}(t) = \mathbb{P}(T_1 \le t) = 1 - e^{-\lambda t}$ for $t \ge 0$, and differentiating gives $f_{T_1}(t) = \lambda e^{-\lambda t}\mathbf{1}_{\{t \ge 0\}}$, so $T_1 \sim \mathrm{Exp}(\lambda)$.
+            </p>
+            <p>
+              <strong>Step 2 (Inductive step for $T_n$, $n \ge 2$):</strong> Define $T_n = S_n - S_{n-1}$. Condition on the arrival history $S_1 = s_1, \dots, S_{n-1} = s_{n-1}$ (with $0 < s_1 < \dots < s_{n-1}$). Notice that $\{S_1 = s_1, \dots, S_{n-1} = s_{n-1}\}$ is measurable with respect to the process history $\mathcal{F}_{s_{n-1}} = \sigma(N(u) : 0 \le u \le s_{n-1})$.
+            </p>
+            <p>
+              Given $S_{n-1} = s_{n-1}$, the event $\{T_n > t\}$ means zero arrivals occur in $(s_{n-1}, s_{n-1} + t]$, i.e., $\{N(s_{n-1} + t) - N(s_{n-1}) = 0\}$. By <em>independent</em> and <em>stationary</em> increments:
+              $$\mathbb{P}(T_n > t \mid S_1 = s_1, \dots, S_{n-1} = s_{n-1}) = \mathbb{P}\big(N(s_{n-1} + t) - N(s_{n-1}) = 0\big) = e^{-\lambda t}.$$
+              Since the conditional survival function $e^{-\lambda t}$ does not depend on $(s_1, \dots, s_{n-1})$ and coincides with the marginal survival function, $T_n$ is independent of $(T_1, \dots, T_{n-1})$ and $T_n \sim \mathrm{Exp}(\lambda)$. By induction, $\{T_n\}_{n \ge 1}$ are i.i.d. $\mathrm{Exp}(\lambda)$. $\blacksquare$
+            </p>
+          </div>
+
+          <!-- Proof 2 -->
+          <div class="bg-paper rounded-xl p-5 border border-borderwarm space-y-3 text-sm leading-relaxed text-charcoal">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-base text-terracotta">Theorem 2: $k$-th Arrival Time $S_k \sim \mathrm{Erlang}(k, \lambda)$</h4>
+              <span class="text-xs font-mono px-2 py-0.5 rounded bg-white border border-borderwarm text-muted">Proof 2 (Two Methods)</span>
+            </div>
+            <p>
+              <strong>Method A (Counting–Arrival Duality):</strong> Since $N(t)$ is non-decreasing with unit jumps, the $k$-th arrival occurs at or before time $s > 0$ if and only if at least $k$ events have occurred by time $s$:
+              $$\{S_k \le s\} \iff \{N(s) \ge k\}.$$
+              Taking probabilities yields the CDF of $S_k$:
+              $$F_{S_k}(s) = \mathbb{P}(N(s) \ge k) = 1 - \mathbb{P}(N(s) \le k-1) = 1 - \sum_{j=0}^{k-1} \frac{(\lambda s)^j e^{-\lambda s}}{j!}.$$
+              Differentiating with respect to $s > 0$ via the product rule produces a telescoping sum:
+              $$\begin{aligned}
+              f_{S_k}(s) &= -\sum_{j=0}^{k-1} \frac{\lambda^j}{j!}\left( j s^{j-1} e^{-\lambda s} - \lambda s^j e^{-\lambda s} \right) \\
+              &= \sum_{j=0}^{k-1} \frac{\lambda^{j+1} s^j e^{-\lambda s}}{j!} - \sum_{j=1}^{k-1} \frac{\lambda^j s^{j-1} e^{-\lambda s}}{(j-1)!} = \frac{\lambda^k s^{k-1} e^{-\lambda s}}{(k-1)!}, \quad s > 0,
+              \end{aligned}$$
+              which is the $\mathrm{Erlang}(k, \lambda) \equiv \mathrm{Gamma}(k, \lambda)$ density with $\mathbb{E}[S_k] = \frac{k}{\lambda}$ and $\mathrm{Var}(S_k) = \frac{k}{\lambda^2}$.
+            </p>
+            <p>
+              <strong>Method B (Moment Generating Functions):</strong> From Theorem 1, $S_k = \sum_{i=1}^k T_i$ where $T_i \stackrel{\text{i.i.d.}}{\sim} \mathrm{Exp}(\lambda)$. For $u < \lambda$, each interarrival MGF is:
+              $$M_{T_i}(u) = \mathbb{E}[e^{u T_i}] = \int_0^\infty e^{ut} \lambda e^{-\lambda t}\,dt = \frac{\lambda}{\lambda - u}.$$
+              By independence of $T_1, \dots, T_k$, the MGF of $S_k$ factorizes:
+              $$M_{S_k}(u) = \mathbb{E}\!\left[e^{u \sum_{i=1}^k T_i}\right] = \prod_{i=1}^k M_{T_i}(u) = \left(\frac{\lambda}{\lambda - u}\right)^k, \quad u < \lambda.$$
+              By uniqueness of MGFs on an open interval around $0$, this uniquely identifies $S_k \sim \mathrm{Gamma}(k, \lambda) = \mathrm{Erlang}(k, \lambda)$. $\blacksquare$
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Divider when viewing both exercises -->
+    <hr id="both-divider" class="hidden border-t-2 border-dashed border-borderwarm my-4" />
+
+    <!-- ===================================================================== -->
+    <!-- EXERCISE 2: PARABOLIC REGRESSION & R^2 VS PEARSON r^2                 -->
+    <!-- ===================================================================== -->
+    <section id="section-ex2" class="hidden space-y-6">
+      <!-- Exercise Header Card -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 sm:p-6 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-terracotta-light text-terracotta border border-terracotta-border">
+            Exercise 2 &bull; Polynomial Ordinary Least Squares
+          </span>
+          <span class="text-xs font-mono text-muted">
+            $\hat{y}_{\text{quad}} = \hat{\beta}_0 + \hat{\beta}_1 x + \hat{\beta}_2 x^2 \quad \text{vs.} \quad \hat{y}_{\text{lin}} = \hat{\alpha}_0 + \hat{\alpha}_1 x$
+          </span>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold text-charcoal">
+          Parabolic Least Squares Regression, $R^2$ Decomposition &amp; Comparison with Pearson's $r^2$
+        </h2>
+        <p class="mt-1.5 text-sm text-muted leading-relaxed">
+          We fit a second-degree polynomial $\hat{y}_i = \hat{\beta}_0 + \hat{\beta}_1 x_i + \hat{\beta}_2 x_i^2$ by solving the normal equations $(\mathbf{X}^\top \mathbf{X})\hat{\boldsymbol{\beta}} = \mathbf{X}^\top \mathbf{y}$, contrast its coefficient of determination $R^2_{\text{quad}}$ against linear $R^2_{\text{lin}} = r_{xy}^2$, and characterize the exact geometric and algebraic conditions under which $R^2_{\text{quad}} = r_{xy}^2$.
+        </p>
+      </div>
+
+      <!-- Interactive Regression Lab: Controls + Canvas -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Control Sidebar (4 cols) -->
+        <div class="lg:col-span-4 bg-card rounded-xl border border-borderwarm p-5 shadow-xs space-y-5 flex flex-col justify-between">
+          <div class="space-y-4">
+            <h3 class="text-sm font-semibold uppercase tracking-wider text-charcoal flex items-center gap-2 border-b border-borderwarm pb-3">
+              <span class="w-2 h-2 rounded-full bg-terracotta"></span>
+              Dataset &amp; Model Controls
+            </h3>
+
+            <!-- Preset Selector -->
+            <div>
+              <label for="ex2-preset" class="block text-xs font-semibold text-charcoal mb-1.5">
+                Data Generating Scenario
+              </label>
+              <select id="ex2-preset"
+                class="w-full px-3 py-2 text-xs sm:text-sm bg-paper border border-borderwarm rounded-lg text-charcoal font-medium focus:outline-none focus:border-terracotta">
+                <option value="symmetric" selected>Symmetric Parabola (r² ≈ 0, R² ≈ 1)</option>
+                <option value="asymmetric">Asymmetric Quadratic Curve</option>
+                <option value="linear">Purely Linear Trend (β̂₂ ≈ 0)</option>
+                <option value="binary">Degenerate 2-Level X (x ∈ {0, 1})</option>
+              </select>
+              <p id="ex2-preset-desc" class="mt-1.5 text-[11px] text-muted leading-snug">
+                $y = 1.5x^2 - 4 + \varepsilon$ on symmetric $x \in [-2.5, 2.5]$: zero linear covariance ($\mathrm{Cov}(x, y) \approx 0 \implies r_{xy}^2 \approx 0$), yet near-perfect parabolic fit ($R^2_{\text{quad}} \approx 1$).
+              </p>
+            </div>
+
+            <!-- Sample Size n -->
+            <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="ex2-n-range" class="text-xs font-semibold text-charcoal">Sample Size ($n$)</label>
+                <span id="ex2-n-val" class="font-mono text-xs font-semibold text-terracotta">36</span>
+              </div>
+              <input id="ex2-n-range" type="range" min="8" max="120" step="2" value="36" class="w-full terracotta-slider" />
+            </div>
+
+            <!-- Noise Level Sigma -->
+            <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="ex2-noise-range" class="text-xs font-semibold text-charcoal">Noise Std. Dev. ($\sigma$)</label>
+                <span id="ex2-noise-val" class="font-mono text-xs font-semibold text-terracotta">0.45</span>
+              </div>
+              <input id="ex2-noise-range" type="range" min="0" max="2.5" step="0.05" value="0.45" class="w-full terracotta-slider" />
+            </div>
+
+            <!-- Toggle Residuals -->
+            <label class="flex items-center justify-between p-3 rounded-lg bg-paper border border-borderwarm cursor-pointer select-none">
+              <span class="text-xs font-semibold text-charcoal">Show Parabolic Residuals ($e_i = y_i - \hat{y}_i$)</span>
+              <input id="ex2-show-residuals" type="checkbox" checked class="w-4 h-4 accent-[#8b6d53] rounded cursor-pointer" />
+            </label>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="space-y-2.5 pt-2 border-t border-borderwarm">
+            <button id="btn-regen-ex2"
+              class="w-full py-2 px-4 rounded-lg bg-terracotta hover:bg-terracotta-dark text-white text-xs sm:text-sm font-medium shadow-xs transition active:scale-[0.99] cursor-pointer">
+              Regenerate Synthetic Sample
+            </button>
+            <button id="btn-clear-ex2"
+              class="w-full py-2 px-4 rounded-lg bg-paper hover:bg-borderwarm/60 text-charcoal border border-borderwarm text-xs sm:text-sm font-medium transition cursor-pointer">
+              Clear &amp; Click Plot to Add Points
+            </button>
+            <p id="ex2-interactive-hint" class="text-[11px] text-center text-muted">
+              Tip: Click anywhere on the chart to add custom $(x_i, y_i)$ observations.
+            </p>
+          </div>
+        </div>
+
+        <!-- Right Interactive Canvas (8 cols) -->
+        <div class="lg:col-span-8 bg-card rounded-xl border border-borderwarm p-4 sm:p-5 shadow-xs flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span class="text-[11px] font-mono uppercase tracking-wider text-terracotta font-semibold">Interactive OLS Plot</span>
+              <h4 class="text-sm sm:text-base font-bold text-charcoal">Parabolic Fit vs. Simple Linear Fit</h4>
+            </div>
+            <!-- Legend -->
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <span class="inline-flex items-center gap-1.5 text-charcoal">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#2b2927]"></span> Data $(x_i, y_i)$
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-terracotta font-medium">
+                <span class="w-4 h-0.5 bg-terracotta inline-block"></span> Parabola $\hat{y}_{\text{quad}}$
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-sage font-medium">
+                <span class="w-4 h-0.5 border-t-2 border-dashed border-sage inline-block"></span> Line $\hat{y}_{\text{lin}}$
+              </span>
+            </div>
+          </div>
+
+          <div class="canvas-container flex-1 min-h-[340px]">
+            <canvas id="canvas-ex2-reg" class="cursor-crosshair"></canvas>
+            <!-- Hover Tooltip -->
+            <div id="ex2-tooltip"
+              class="hidden pointer-events-none absolute z-20 bg-charcoal/95 text-white text-[11px] font-mono px-2.5 py-1.5 rounded-md shadow-md whitespace-nowrap">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Statistical Dashboard & ANOVA Comparison Table -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 shadow-xs space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-borderwarm pb-4">
+          <div>
+            <h3 class="text-base font-bold text-charcoal">Fitted Equations &amp; Variance Decomposition Metrics</h3>
+            <p class="text-xs text-muted">
+              Exact OLS estimates via Gaussian elimination with partial pivoting on $(\mathbf{X}^\top\mathbf{X})\hat{\boldsymbol{\beta}} = \mathbf{X}^\top\mathbf{y}$.
+            </p>
+          </div>
+          <div id="ex2-condition-badge"
+            class="inline-flex items-center px-3 py-1 rounded-md text-xs font-mono font-semibold bg-terracotta-light text-terracotta border border-terracotta-border">
+          </div>
+        </div>
+
+        <!-- Fitted Equations Banner -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-terracotta-light/60 border border-terracotta-border rounded-lg p-3.5">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-terracotta font-semibold mb-1">
+              Parabolic OLS Model (Degree 2)
+            </div>
+            <div id="ex2-eq-quad" class="font-mono text-xs sm:text-sm font-semibold text-charcoal break-all"></div>
+          </div>
+          <div class="bg-sage-light/60 border border-sage-border rounded-lg p-3.5">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-sage font-semibold mb-1">
+              Simple Linear OLS Model (Degree 1)
+            </div>
+            <div id="ex2-eq-lin" class="font-mono text-xs sm:text-sm font-semibold text-charcoal break-all"></div>
+          </div>
+        </div>
+
+        <!-- Key R^2 & Correlation Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+            <div class="text-[11px] text-muted font-medium">Parabolic $R^2_{\text{quad}}$</div>
+            <div id="stat-r2-quad" class="font-mono text-base sm:text-lg font-bold text-terracotta mt-0.5">—</div>
+          </div>
+          <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+            <div class="text-[11px] text-muted font-medium">Adjusted $\bar{R}^2_{\text{quad}}$</div>
+            <div id="stat-adj-r2" class="font-mono text-base sm:text-lg font-bold text-charcoal mt-0.5">—</div>
+          </div>
+          <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+            <div class="text-[11px] text-muted font-medium">Linear $R^2_{\text{lin}}$</div>
+            <div id="stat-r2-lin" class="font-mono text-base sm:text-lg font-bold text-sage mt-0.5">—</div>
+          </div>
+          <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+            <div class="text-[11px] text-muted font-medium">Pearson $r_{xy}$</div>
+            <div id="stat-pearson-r" class="font-mono text-base sm:text-lg font-bold text-charcoal mt-0.5">—</div>
+          </div>
+          <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+            <div class="text-[11px] text-muted font-medium">Pearson $r_{xy}^2$</div>
+            <div id="stat-pearson-r2" class="font-mono text-base sm:text-lg font-bold text-sage mt-0.5">—</div>
+          </div>
+          <div class="bg-paper rounded-lg p-3 border border-borderwarm">
+            <div class="text-[11px] text-muted font-medium">$\mathrm{Corr}(y, \hat{y}_{\text{quad}})^2$</div>
+            <div id="stat-corr-yhat2" class="font-mono text-base sm:text-lg font-bold text-terracotta mt-0.5">—</div>
+          </div>
+        </div>
+
+        <!-- ANOVA Sums of Squares Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-borderwarm bg-paper text-muted font-semibold">
+                <th class="py-2.5 px-3 rounded-tl-lg">Model Specification</th>
+                <th class="py-2.5 px-3 text-right">$\mathrm{SS}_{\text{tot}} = \sum (y_i - \bar{y})^2$</th>
+                <th class="py-2.5 px-3 text-right">$\mathrm{SS}_{\text{reg}} = \sum (\hat{y}_i - \bar{y})^2$</th>
+                <th class="py-2.5 px-3 text-right">$\mathrm{SS}_{\text{res}} = \sum (y_i - \hat{y}_i)^2$</th>
+                <th class="py-2.5 px-3 text-right">$\mathrm{SS}_{\text{reg}} + \mathrm{SS}_{\text{res}}$</th>
+                <th class="py-2.5 px-3 text-right rounded-tr-lg">$R^2 = 1 - \frac{\mathrm{SS}_{\text{res}}}{\mathrm{SS}_{\text{tot}}}$</th>
+              </tr>
+            </thead>
+            <tbody id="ex2-anova-tbody" class="divide-y divide-borderwarm font-mono text-xs">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Rigorous Theoretical Discussion Section -->
+      <div class="bg-card rounded-xl border border-borderwarm p-5 sm:p-7 shadow-xs space-y-6">
+        <div class="border-b border-borderwarm pb-3">
+          <span class="text-xs font-mono uppercase tracking-wider text-terracotta font-semibold">Mathematical Analysis</span>
+          <h3 class="text-lg sm:text-xl font-bold text-charcoal mt-0.5">
+            Coefficient of Determination ($R^2$) in Parabolic Regression vs. Pearson's $r_{xy}^2$
+          </h3>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm leading-relaxed text-charcoal">
+          <!-- Column 1: ANOVA Decomposition & Comparison with Linear Case -->
+          <div class="bg-paper rounded-xl p-5 border border-borderwarm space-y-3">
+            <h4 class="font-bold text-base text-charcoal">
+              1. ANOVA Decomposition &amp; Differences from the Linear Case
+            </h4>
+            <p>
+              Consider observations $\{(x_i, y_i)\}_{i=1}^n$ with non-constant $y$ ($\mathrm{SS}_{\text{tot}} > 0$). In parabolic OLS, we project $\mathbf{y} \in \mathbb{R}^n$ orthogonally onto the column space $\mathcal{V}_{\text{quad}} = \mathrm{span}\{\mathbf{1}, \mathbf{x}, \mathbf{x}^2\}$:
+              $$\hat{\mathbf{y}}_{\text{quad}} = \mathbf{P}_{\text{quad}}\mathbf{y} = \hat{\beta}_0 \mathbf{1} + \hat{\beta}_1 \mathbf{x} + \hat{\beta}_2 \mathbf{x}^2, \qquad \mathbf{e}_{\text{quad}} = \mathbf{y} - \hat{\mathbf{y}}_{\text{quad}} \perp \mathcal{V}_{\text{quad}}.$$
+            </p>
+            <p>
+              <strong>Preservation of the ANOVA Identity:</strong> Because the intercept vector $\mathbf{1} \in \mathcal{V}_{\text{quad}}$, the normal equation for $\beta_0$ gives $\mathbf{1}^\top \mathbf{e}_{\text{quad}} = \sum_{i=1}^n (y_i - \hat{y}_i) = 0$, so $\overline{\hat{y}} = \bar{y}$ and $(\hat{\mathbf{y}}_{\text{quad}} - \bar{y}\mathbf{1}) \perp (\mathbf{y} - \hat{\mathbf{y}}_{\text{quad}})$. By Pythagoras' theorem:
+              $$\underbrace{\sum_{i=1}^n (y_i - \bar{y})^2}_{\mathrm{SS}_{\text{tot}}} = \underbrace{\sum_{i=1}^n (\hat{y}_i - \bar{y})^2}_{\mathrm{SS}_{\text{reg}}} + \underbrace{\sum_{i=1}^n (y_i - \hat{y}_i)^2}_{\mathrm{SS}_{\text{res}}}.$$
+              Thus $R^2_{\text{quad}} = \frac{\mathrm{SS}_{\text{reg}}}{\mathrm{SS}_{\text{tot}}} = 1 - \frac{\mathrm{SS}_{\text{res}}}{\mathrm{SS}_{\text{tot}}} \in [0, 1]$ remains well-defined and equals the squared sample correlation between $y$ and the fitted values:
+              $$R^2_{\text{quad}} = \mathrm{Corr}(\mathbf{y}, \hat{\mathbf{y}}_{\text{quad}})^2.$$
+            </p>
+            <p>
+              <strong>Key Differences from Simple Linear Regression ($\mathcal{V}_{\text{lin}} = \mathrm{span}\{\mathbf{1}, \mathbf{x}\}$):</strong>
+            </p>
+            <ul class="list-disc list-inside space-y-1 text-xs sm:text-sm pl-1">
+              <li><strong>Monotonicity (Nesting):</strong> Since $\mathcal{V}_{\text{lin}} \subseteq \mathcal{V}_{\text{quad}}$, orthogonal projection cannot increase residual norm: $\mathrm{SS}_{\text{res, quad}} \le \mathrm{SS}_{\text{res, lin}}$, hence $R^2_{\text{quad}} \ge R^2_{\text{lin}}$ always.</li>
+              <li><strong>Loss of Symmetry in $(x, y)$:</strong> In simple linear regression, $R^2_{\text{lin}} = r_{xy}^2 = r_{yx}^2$ is symmetric in $x$ and $y$. Parabolic regression is asymmetric: regressing $y$ on $(1, x, x^2)$ yields a different $R^2$ than regressing $x$ on $(1, y, y^2)$.</li>
+              <li><strong>Degrees of Freedom &amp; Overfitting:</strong> Adding $x^2$ consumes an extra degree of freedom ($p=3$ parameters vs. $2$), motivating Adjusted $R^2$: $\bar{R}^2 = 1 - \frac{\mathrm{SS}_{\text{res}}/(n-3)}{\mathrm{SS}_{\text{tot}}/(n-1)}$.</li>
+            </ul>
+          </div>
+
+          <!-- Column 2: When R^2_quad coincides with Pearson's r^2 -->
+          <div class="bg-paper rounded-xl p-5 border border-borderwarm space-y-3">
+            <h4 class="font-bold text-base text-terracotta">
+              2. Exact Conditions for $R^2_{\text{quad}} = r_{xy}^2$
+            </h4>
+            <p>
+              Recall that the square of the Pearson correlation coefficient between $x$ and $y$ is identically equal to the simple linear regression coefficient of determination:
+              $$r_{xy}^2 = \frac{\left(\sum_{i=1}^n (x_i - \bar{x})(y_i - \bar{y})\right)^2}{\sum_{i=1}^n (x_i - \bar{x})^2 \sum_{i=1}^n (y_i - \bar{y})^2} = R^2_{\text{lin}}.$$
+            </p>
+            <p>
+              <strong>Counterexample Showing $R^2_{\text{quad}} \ne r_{xy}^2$ in General:</strong> Suppose $x_i \in \{-2, -1, 0, 1, 2\}$ (symmetric around $0$) and $y_i = x_i^2$. Then $\bar{x} = 0$, $\bar{y} = 2$, and
+              $$\sum_{i=1}^5 (x_i - \bar{x})(y_i - \bar{y}) = \sum_{i=1}^5 x_i(x_i^2 - 2) = 0 \implies r_{xy}^2 = 0,$$
+              whereas the parabola $\hat{y} = x^2$ fits every point with zero error ($\mathrm{SS}_{\text{res}} = 0$), giving $R^2_{\text{quad}} = 1$.
+            </p>
+            <p>
+              <strong>Necessary and Sufficient Conditions for $R^2_{\text{quad}} = r_{xy}^2$:</strong> Since $r_{xy}^2 = R^2_{\text{lin}}$ and $\mathcal{V}_{\text{lin}} \subseteq \mathcal{V}_{\text{quad}}$, we have $R^2_{\text{quad}} = r_{xy}^2 \iff \mathrm{SS}_{\text{res, quad}} = \mathrm{SS}_{\text{res, lin}} \iff \hat{\mathbf{y}}_{\text{quad}} = \hat{\mathbf{y}}_{\text{lin}}$. By uniqueness of orthogonal projections, this holds <strong>if and only if</strong> at least one of the following two conditions holds:
+            </p>
+            <ol class="list-decimal list-inside space-y-1.5 text-xs sm:text-sm pl-1">
+              <li>
+                <strong>Vanishing Quadratic Slope ($\hat{\beta}_2 = 0$):</strong> Let $\tilde{\mathbf{y}} = \mathbf{y} - \hat{\mathbf{y}}_{\text{lin}}$ be the linear regression residuals and $\tilde{\mathbf{x}}^{(2)} = (\mathbf{I} - \mathbf{P}_{\text{lin}})\mathbf{x}^2$ be the residuals from regressing $x^2$ on $(1, x)$. By the <em>Frisch–Waugh–Lovell Theorem</em>,
+                $$\hat{\beta}_2 = \frac{\langle \tilde{\mathbf{x}}^{(2)}, \tilde{\mathbf{y}} \rangle}{\|\tilde{\mathbf{x}}^{(2)}\|^2} = 0 \iff \langle \tilde{\mathbf{x}}^{(2)}, \tilde{\mathbf{y}} \rangle = 0,$$
+                i.e., the linear residuals $\tilde{\mathbf{y}}$ are completely uncorrelated with the purely nonlinear component of $x^2$ (for instance, when all points lie on a straight line $y_i = a + bx_i$, or when quadratic curvature cancels out symmetrically).
+              </li>
+              <li>
+                <strong>Rank-Deficient Design ($\le 2$ Distinct $x$-values):</strong> If $x_i$ takes at most two distinct values $\{a, b\}$, then $(x_i - a)(x_i - b) = 0 \implies x_i^2 = (a+b)x_i - ab$ for all $i$. Hence $\mathbf{x}^2 \in \mathrm{span}\{\mathbf{1}, \mathbf{x}\}$, so $\mathcal{V}_{\text{quad}} = \mathcal{V}_{\text{lin}}$ and $R^2_{\text{quad}} = r_{xy}^2$ identically for <em>any</em> vector $\mathbf{y}$ (try the <em>Degenerate 2-Level X</em> preset above).
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-borderwarm bg-card py-4 px-4 sm:px-8 text-xs text-muted">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>Stochastic Processes &amp; Regression Lab &bull; Probability &amp; Mathematical Statistics</span>
+      <span class="font-mono">Exact Monte Carlo &amp; Gaussian Elimination OLS Engine</span>
+    </div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT SIMULATION, OLS SOLVER & HIGH-DPI CANVAS ENGINE              -->
+  <!-- ======================================================================= -->
+  <script>
+    // =========================================================================
+    // 1. GLOBAL STATE & VIEW NAVIGATION
+    // =========================================================================
+    const state = {
+      view: 'ex1', // 'ex1' | 'ex2' | 'both'
+      ex1: {
+        lambda: 2.5,
+        k: 4,
+        M: 5000,
+        T: 5.0,
+        samplePaths: [],      // 8 sample step paths up to T
+        interarrivals: [],    // All interarrival times T_i collected
+        kthArrivals: [],      // M realizations of S_k
+      },
+      ex2: {
+        preset: 'symmetric',
+        n: 36,
+        sigma: 0.45,
+        showResiduals: true,
+        points: [],           // Array of { x, y }
+        fit: null,            // Computed OLS results
+        hoverIdx: -1,
+        plotTransform: null,  // Stores axis bounds & pixel mapping for mouse interaction
+      }
+    };
+
+    function switchView(view) {
+      state.view = view;
+      const sec1 = document.getElementById('section-ex1');
+      const sec2 = document.getElementById('section-ex2');
+      const div = document.getElementById('both-divider');
+
+      const tabs = {
+        ex1: document.getElementById('tab-ex1'),
+        ex2: document.getElementById('tab-ex2'),
+        both: document.getElementById('tab-both'),
+      };
+
+      // Reset tab classes
+      Object.entries(tabs).forEach(([key, btn]) => {
+        if (key === view) {
+          btn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-sage text-white shadow-sm';
+        } else {
+          btn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-charcoal hover:bg-white';
+        }
+      });
+
+      if (view === 'ex1') {
+        sec1.classList.remove('hidden');
+        sec2.classList.add('hidden');
+        div.classList.add('hidden');
+        drawEx1All();
+      } else if (view === 'ex2') {
+        sec1.classList.add('hidden');
+        sec2.classList.remove('hidden');
+        div.classList.add('hidden');
+        drawEx2Plot();
+      } else {
+        sec1.classList.remove('hidden');
+        sec2.classList.remove('hidden');
+        div.classList.remove('hidden');
+        drawEx1All();
+        drawEx2Plot();
+      }
+    }
+
+    // =========================================================================
+    // 2. HIGH-DPI CANVAS HELPER
+    // =========================================================================
+    function setupHighDPICanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const width = Math.max(260, Math.floor(rect.width));
+      const height = Math.max(240, Math.floor(rect.height));
+
+      if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width, height };
+    }
+
+    // =========================================================================
+    // 3. EXERCISE 1: POISSON PROCESS MONTE CARLO & ANALYTICS
+    // =========================================================================
+
+    // Standard Normal Box-Muller for Exercise 2 noise
+    function randn() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    // Exponential(lambda) via inverse transform T = -ln(1 - U) / lambda
+    function randExp(lambda) {
+      let u = Math.random();
+      while (u >= 1) u = Math.random();
+      return -Math.log(1 - u) / lambda;
+    }
+
+    // Log-factorial for Erlang PDF stability
+    const logFactCache = [0, 0];
+    function logFactorial(n) {
+      while (logFactCache.length <= n) {
+        const i = logFactCache.length;
+        logFactCache.push(logFactCache[i - 1] + Math.log(i));
+      }
+      return logFactCache[n];
+    }
+
+    // Erlang(k, lambda) PDF: (lambda^k * s^(k-1) * exp(-lambda * s)) / (k - 1)!
+    function erlangPDF(s, k, lambda) {
+      if (s < 0) return 0;
+      if (s === 0) return k === 1 ? lambda : 0;
+      const logVal = k * Math.log(lambda) + (k - 1) * Math.log(s) - lambda * s - logFactorial(k - 1);
+      return Math.exp(logVal);
+    }
+
+    // Erlang(k, lambda) CDF: 1 - sum_{j=0}^{k-1} ((lambda*s)^j * exp(-lambda*s)) / j!
+    function erlangCDF(s, k, lambda) {
+      if (s <= 0) return 0;
+      const ls = lambda * s;
+      let term = Math.exp(-ls); // j = 0 term
+      let sum = term;
+      for (let j = 1; j < k; j++) {
+        term *= ls / j;
+        sum += term;
+      }
+      return Math.max(0, Math.min(1, 1 - sum));
+    }
+
+    // Compute empirical summary stats + Kolmogorov-Smirnov supremum distance
+    function computeEmpiricalMetrics(samples, cdfFn) {
+      const n = samples.length;
+      if (n === 0) return { mean: 0, variance: 0, sd: 0, ks: 0 };
+
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += samples[i];
+      const mean = sum / n;
+
+      let sqDiffSum = 0;
+      for (let i = 0; i < n; i++) {
+        const d = samples[i] - mean;
+        sqDiffSum += d * d;
+      }
+      const variance = n > 1 ? sqDiffSum / (n - 1) : 0;
+      const sd = Math.sqrt(variance);
+
+      // Sort copy for exact empirical CDF & KS statistic
+      const sorted = Float64Array.from(samples).sort();
+      let ks = 0;
+      for (let i = 0; i < n; i++) {
+        const fTheo = cdfFn(sorted[i]);
+        const dPlus = Math.abs((i + 1) / n - fTheo);
+        const dMinus = Math.abs(i / n - fTheo);
+        if (dPlus > ks) ks = dPlus;
+        if (dMinus > ks) ks = dMinus;
+      }
+
+      return { mean, variance, sd, ks };
+    }
+
+    function runEx1Simulation() {
+      const { lambda, k, M, T } = state.ex1;
+      const numPathsToStore = 8;
+      const samplePaths = [];
+      const interarrivals = [];
+      const kthArrivals = new Float64Array(M);
+
+      // Cap stored interarrivals to keep KS sorting ultra-fast even at M = 20,000
+      const maxInterStored = 40000;
+
+      for (let m = 0; m < M; m++) {
+        let t = 0;
+        let count = 0;
+        let pathArrivals = m < numPathsToStore ? [0] : null;
+
+        // Simulate until both t > T (for path visualization) and count >= k (for S_k)
+        while (t <= T || count < k) {
+          const dt = randExp(lambda);
+          t += dt;
+          count += 1;
+
+          if (interarrivals.length < maxInterStored) {
+            interarrivals.push(dt);
+          }
+          if (count === k) {
+            kthArrivals[m] = t;
+          }
+          if (pathArrivals !== null && t <= T) {
+            pathArrivals.push(t);
+          }
+        }
+
+        if (pathArrivals !== null) {
+          samplePaths.push(pathArrivals);
+        }
+      }
+
+      state.ex1.samplePaths = samplePaths;
+      state.ex1.interarrivals = interarrivals;
+      state.ex1.kthArrivals = kthArrivals;
+
+      updateEx1StatsTable();
+      if (state.view !== 'ex2') {
+        drawEx1All();
+      }
+    }
+
+    function updateEx1StatsTable() {
+      const { lambda, k, M, interarrivals, kthArrivals } = state.ex1;
+
+      const tStats = computeEmpiricalMetrics(interarrivals, (x) => (x <= 0 ? 0 : 1 - Math.exp(-lambda * x)));
+      const sStats = computeEmpiricalMetrics(kthArrivals, (x) => erlangCDF(x, k, lambda));
+
+      const tTheoMean = 1 / lambda;
+      const tTheoVar = 1 / (lambda * lambda);
+      const tTheoSD = 1 / lambda;
+
+      const sTheoMean = k / lambda;
+      const sTheoVar = k / (lambda * lambda);
+      const sTheoSD = Math.sqrt(k) / lambda;
+
+      document.getElementById('ex1-sample-summary').textContent =
+        `M = ${M.toLocaleString()} paths | ${interarrivals.length.toLocaleString()} Tᵢ samples | k = ${k}`;
+
+      document.getElementById('plotc-badge').textContent = `Erlang(${k}, λ)`;
+
+      const tbody = document.getElementById('ex1-stats-tbody');
+      tbody.innerHTML = `
+        <tr class="hover:bg-paper/70">
+          <td class="py-2.5 px-3 font-semibold text-sage">Interarrival Tᵢ</td>
+          <td class="py-2.5 px-3 text-muted">Exp(λ = ${lambda.toFixed(1)})</td>
+          <td class="py-2.5 px-3 text-right">${tStats.mean.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right text-sage font-semibold">${tTheoMean.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right">${tStats.variance.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right text-sage font-semibold">${tTheoVar.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right">${tStats.sd.toFixed(4)} / ${tTheoSD.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold">${tStats.ks.toFixed(4)}</td>
+        </tr>
+        <tr class="hover:bg-paper/70">
+          <td class="py-2.5 px-3 font-semibold text-terracotta">k-th Arrival S_${k}</td>
+          <td class="py-2.5 px-3 text-muted">Erlang(${k}, ${lambda.toFixed(1)})</td>
+          <td class="py-2.5 px-3 text-right">${sStats.mean.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right text-terracotta font-semibold">${sTheoMean.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right">${sStats.variance.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right text-terracotta font-semibold">${sTheoVar.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right">${sStats.sd.toFixed(4)} / ${sTheoSD.toFixed(4)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold">${sStats.ks.toFixed(4)}</td>
+        </tr>
+      `;
+    }
+
+    function drawEx1All() {
+      drawEx1Paths();
+      drawEx1Histogram(
+        document.getElementById('canvas-ex1-inter'),
+        state.ex1.interarrivals,
+        (x) => (x >= 0 ? state.ex1.lambda * Math.exp(-state.ex1.lambda * x) : 0),
+        4.5 / state.ex1.lambda,
+        '#5e7a47',
+        'rgba(94, 122, 71, 0.24)',
+        't (Interarrival Time)',
+        'f_T(t)'
+      );
+      const { lambda, k } = state.ex1;
+      const sMax = (k + 4.2 * Math.sqrt(k)) / lambda;
+      drawEx1Histogram(
+        document.getElementById('canvas-ex1-arrival'),
+        state.ex1.kthArrivals,
+        (s) => erlangPDF(s, k, lambda),
+        sMax,
+        '#8b6d53',
+        'rgba(139, 109, 83, 0.24)',
+        `s (Arrival Time S_${k})`,
+        `f_{S_${k}}(s)`
+      );
+    }
+
+    // Plot A: Sample Trajectories of N(t)
+    function drawEx1Paths() {
+      const canvas = document.getElementById('canvas-ex1-paths');
+      const { ctx, width, height } = setupHighDPICanvas(canvas);
+      const { lambda, T, samplePaths } = state.ex1;
+
+      const pad = { top: 18, right: 16, bottom: 36, left: 42 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#faf9f6';
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+
+      // Determine Y max
+      let maxN = Math.ceil(lambda * T * 1.35);
+      samplePaths.forEach((p) => {
+        if (p.length > maxN) maxN = p.length;
+      });
+      maxN = Math.max(5, maxN);
+
+      const xToPx = (t) => pad.left + (t / T) * plotW;
+      const yToPx = (n) => pad.top + plotH - (n / maxN) * plotH;
+
+      // Grid lines
+      ctx.strokeStyle = '#e5e0d8';
+      ctx.lineWidth = 1;
+      const ySteps = Math.min(6, maxN);
+      for (let i = 0; i <= ySteps; i++) {
+        const val = Math.round((i / ySteps) * maxN);
+        const y = yToPx(val);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b665f';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(val, pad.left - 6, y);
+      }
+
+      const xTicks = 5;
+      for (let i = 0; i <= xTicks; i++) {
+        const val = (i / xTicks) * T;
+        const x = xToPx(val);
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, pad.top + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b665f';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(val.toFixed(1), x, pad.top + plotH + 6);
+      }
+
+      // Muted palette for sample trajectories
+      const palette = [
+        'rgba(94, 122, 71, 0.45)',
+        'rgba(139, 109, 83, 0.45)',
+        'rgba(75, 110, 125, 0.45)',
+        'rgba(163, 122, 75, 0.45)',
+        'rgba(107, 102, 95, 0.40)',
+        'rgba(118, 145, 95, 0.45)',
+        'rgba(155, 95, 80, 0.40)',
+        'rgba(88, 118, 105, 0.45)',
+      ];
+
+      samplePaths.forEach((arrivals, idx) => {
+        ctx.strokeStyle = palette[idx % palette.length];
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        let currX = xToPx(0);
+        let currY = yToPx(0);
+        ctx.moveTo(currX, currY);
+
+        for (let j = 1; j < arrivals.length; j++) {
+          const nextX = xToPx(arrivals[j]);
+          const nextY = yToPx(j);
+          ctx.lineTo(nextX, currY); // Horizontal step
+          ctx.lineTo(nextX, nextY); // Vertical jump +1
+          currX = nextX;
+          currY = nextY;
+        }
+        ctx.lineTo(xToPx(T), currY);
+        ctx.stroke();
+      });
+
+      // Theoretical Expectation Line E[N(t)] = lambda * t
+      ctx.save();
+      ctx.strokeStyle = '#2b2927';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(xToPx(0), yToPx(0));
+      ctx.lineTo(xToPx(T), yToPx(lambda * T));
+      ctx.stroke();
+      ctx.restore();
+
+      // Legend badge inside plot
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.strokeStyle = '#e5e0d8';
+      ctx.lineWidth = 1;
+      ctx.fillRect(pad.left + 8, pad.top + 8, 126, 22);
+      ctx.strokeRect(pad.left + 8, pad.top + 8, 126, 22);
+
+      ctx.strokeStyle = '#2b2927';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pad.left + 14, pad.top + 19);
+      ctx.lineTo(pad.left + 32, pad.top + 19);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#2b2927';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('E[N(t)] = λt', pad.left + 37, pad.top + 19);
+
+      // Axis border & X label
+      ctx.strokeStyle = '#c9c2b8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      ctx.fillStyle = '#2b2927';
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Time t', pad.left + plotW / 2, height - 6);
+    }
+
+    // Plot B & C: Empirical Density Histogram + Theoretical PDF Curve
+    function drawEx1Histogram(canvas, data, pdfFn, xMax, strokeColor, fillColor, xLabel, yLabel) {
+      const { ctx, width, height } = setupHighDPICanvas(canvas);
+      const pad = { top: 18, right: 16, bottom: 36, left: 44 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#faf9f6';
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+
+      const numBins = 32;
+      const binWidth = xMax / numBins;
+      const counts = new Float64Array(numBins);
+      const total = data.length;
+
+      for (let i = 0; i < total; i++) {
+        const val = data[i];
+        if (val >= 0 && val < xMax) {
+          const idx = Math.floor(val / binWidth);
+          if (idx >= 0 && idx < numBins) counts[idx]++;
+        }
+      }
+
+      // Compute density heights and find max Y across both histogram & PDF
+      let maxY = 0;
+      const densities = new Float64Array(numBins);
+      for (let b = 0; b < numBins; b++) {
+        densities[b] = total > 0 ? counts[b] / (total * binWidth) : 0;
+        if (densities[b] > maxY) maxY = densities[b];
+      }
+
+      const curveSamples = 160;
+      for (let i = 1; i <= curveSamples; i++) {
+        const x = (i / curveSamples) * xMax;
+        const y = pdfFn(x);
+        if (isFinite(y) && y > maxY) maxY = y;
+      }
+      maxY = maxY > 0 ? maxY * 1.14 : 1;
+
+      const xToPx = (x) => pad.left + (x / xMax) * plotW;
+      const yToPx = (y) => pad.top + plotH - (y / maxY) * plotH;
+
+      // Grid lines
+      ctx.strokeStyle = '#e5e0d8';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const val = (i / 4) * maxY;
+        const y = yToPx(val);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b665f';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(val.toFixed(2), pad.left - 6, y);
+      }
+
+      for (let i = 0; i <= 4; i++) {
+        const val = (i / 4) * xMax;
+        const x = xToPx(val);
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, pad.top + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b665f';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(val.toFixed(1), x, pad.top + plotH + 6);
+      }
+
+      // Draw Histogram Bars
+      ctx.fillStyle = fillColor;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 0.8;
+      for (let b = 0; b < numBins; b++) {
+        const x0 = xToPx(b * binWidth);
+        const x1 = xToPx((b + 1) * binWidth);
+        const yTop = yToPx(densities[b]);
+        const barH = pad.top + plotH - yTop;
+        if (barH > 0) {
+          ctx.fillRect(x0, yTop, Math.max(1, x1 - x0 - 0.5), barH);
+          ctx.strokeRect(x0, yTop, Math.max(1, x1 - x0 - 0.5), barH);
+        }
+      }
+
+      // Draw Theoretical PDF Curve
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i <= curveSamples; i++) {
+        const x = (i / curveSamples) * xMax;
+        const y = pdfFn(x);
+        const px = xToPx(x);
+        const py = yToPx(Math.min(maxY, y));
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Axis border & X label
+      ctx.strokeStyle = '#c9c2b8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      ctx.fillStyle = '#2b2927';
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(xLabel, pad.left + plotW / 2, height - 6);
+    }
+
+    // =========================================================================
+    // 4. EXERCISE 2: PARABOLIC OLS REGRESSION & CORRELATION LAB
+    // =========================================================================
+
+    const presetDescriptions = {
+      symmetric: 'y = 1.5x² − 4 + ε on symmetric x ∈ [−2.5, 2.5]: zero linear covariance (Cov(x, y) ≈ 0 ⇒ r²_xy ≈ 0), yet near-perfect parabolic fit (R²_quad ≈ 1).',
+      asymmetric: 'y = 0.8x² + 1.2x + 1 + ε on x ∈ [−1.5, 3.0]: both linear and quadratic components contribute, so 0 < r²_xy < R²_quad.',
+      linear: 'y = 2.0x + 1.0 + ε: true relationship is linear (β₂ = 0). Parabolic R²_quad ≥ r²_xy slightly due to overfitting noise, while β̂₂ ≈ 0.',
+      binary: 'x ∈ {0, 1} (only two distinct x-values): span{1, x, x²} = span{1, x}, forcing R²_quad = R²_lin = r²_xy identically regardless of y!',
+    };
+
+    function generateEx2Dataset() {
+      const { preset, n, sigma } = state.ex2;
+      document.getElementById('ex2-preset-desc').textContent = presetDescriptions[preset];
+
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        // Uniformly spaced x so symmetry is crystal clear, plus jitter except for symmetric/binary
+        const t = n > 1 ? i / (n - 1) : 0.5;
+        let x, yTrue;
+
+        if (preset === 'symmetric') {
+          x = -2.5 + 5.0 * t;
+          yTrue = 1.5 * x * x - 4.0;
+        } else if (preset === 'asymmetric') {
+          x = -1.5 + 4.5 * t;
+          yTrue = 0.8 * x * x + 1.2 * x + 1.0;
+        } else if (preset === 'linear') {
+          x = -2.0 + 5.0 * t;
+          yTrue = 2.0 * x + 1.0;
+        } else {
+          // Binary 2-level X: x in {0, 1}
+          x = i % 2 === 0 ? 0 : 1;
+          yTrue = x === 0 ? 1.5 : 4.5;
+        }
+
+        const eps = sigma * randn();
+        pts.push({ x, y: yTrue + eps });
+      }
+
+      state.ex2.points = pts;
+      state.ex2.hoverIdx = -1;
+      computeEx2Regression();
+    }
+
+    // Solve k x k linear system A * beta = b via Gaussian elimination with partial pivoting
+    // Gracefully handles rank-deficient / collinear columns (e.g. <= 2 distinct x values)
+    function solveLinearSystem(A, b) {
+      const m = b.length;
+      const aug = A.map((row, i) => [...row, b[i]]);
+      const pivotCols = [];
+      let row = 0;
+
+      for (let col = 0; col < m && row < m; col++) {
+        // Partial pivoting
+        let maxRow = row;
+        for (let r = row + 1; r < m; r++) {
+          if (Math.abs(aug[r][col]) > Math.abs(aug[maxRow][col])) {
+            maxRow = r;
+          }
+        }
+        if (Math.abs(aug[maxRow][col]) < 1e-11) {
+          continue; // Rank-deficient column -> free variable set to 0
+        }
+        [aug[row], aug[maxRow]] = [aug[maxRow], aug[row]];
+        pivotCols.push({ row, col });
+
+        const piv = aug[row][col];
+        for (let c = col; c <= m; c++) aug[row][c] /= piv;
+
+        for (let r = 0; r < m; r++) {
+          if (r !== row) {
+            const factor = aug[r][col];
+            for (let c = col; c <= m; c++) {
+              aug[r][c] -= factor * aug[row][c];
+            }
+          }
+        }
+        row++;
+      }
+
+      const x = new Array(m).fill(0);
+      for (const { row: r, col: c } of pivotCols) {
+        x[c] = aug[r][m];
+      }
+      return { beta: x, rank: pivotCols.length };
+    }
+
+    function pearsonCorr(arrA, arrB) {
+      const n = arrA.length;
+      if (n < 2) return 0;
+      let meanA = 0, meanB = 0;
+      for (let i = 0; i < n; i++) {
+        meanA += arrA[i];
+        meanB += arrB[i];
+      }
+      meanA /= n;
+      meanB /= n;
+
+      let num = 0, denA = 0, denB = 0;
+      for (let i = 0; i < n; i++) {
+        const da = arrA[i] - meanA;
+        const db = arrB[i] - meanB;
+        num += da * db;
+        denA += da * da;
+        denB += db * db;
+      }
+      const denom = Math.sqrt(denA * denB);
+      return denom > 1e-14 ? num / denom : 0;
+    }
+
+    function computeEx2Regression() {
+      const pts = state.ex2.points;
+      const n = pts.length;
+
+      if (n < 2) {
+        state.ex2.fit = null;
+        updateEx2Dashboard();
+        drawEx2Plot();
+        return;
+      }
+
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+
+      let meanX = 0, meanY = 0;
+      for (let i = 0; i < n; i++) {
+        meanX += xs[i];
+        meanY += ys[i];
+      }
+      meanX /= n;
+      meanY /= n;
+
+      let ssTot = 0;
+      for (let i = 0; i < n; i++) {
+        ssTot += (ys[i] - meanY) ** 2;
+      }
+
+      // 1. Simple Linear OLS: y = a0 + a1 * x
+      let sxx = 0, sxy = 0;
+      for (let i = 0; i < n; i++) {
+        sxx += (xs[i] - meanX) ** 2;
+        sxy += (xs[i] - meanX) * (ys[i] - meanY);
+      }
+      const a1 = sxx > 1e-14 ? sxy / sxx : 0;
+      const a0 = meanY - a1 * meanX;
+
+      let ssRegLin = 0, ssResLin = 0;
+      for (let i = 0; i < n; i++) {
+        const yhat = a0 + a1 * xs[i];
+        ssRegLin += (yhat - meanY) ** 2;
+        ssResLin += (ys[i] - yhat) ** 2;
+      }
+      const r2Lin = ssTot > 1e-14 ? Math.max(0, Math.min(1, 1 - ssResLin / ssTot)) : 0;
+      const rPearson = pearsonCorr(xs, ys);
+      const r2Pearson = rPearson * rPearson;
+
+      // 2. Parabolic OLS: y = b0 + b1 * x + b2 * x^2
+      // Normal equations: (X^T X) beta = X^T y
+      let s1 = n, sx = 0, sx2 = 0, sx3 = 0, sx4 = 0;
+      let sy = 0, sxyRaw = 0, sx2y = 0;
+      for (let i = 0; i < n; i++) {
+        const x = xs[i];
+        const x2 = x * x;
+        const y = ys[i];
+        sx += x;
+        sx2 += x2;
+        sx3 += x2 * x;
+        sx4 += x2 * x2;
+        sy += y;
+        sxyRaw += x * y;
+        sx2y += x2 * y;
+      }
+
+      const XtX = [
+        [s1, sx, sx2],
+        [sx, sx2, sx3],
+        [sx2, sx3, sx4],
+      ];
+      const Xty = [sy, sxyRaw, sx2y];
+      const { beta, rank } = solveLinearSystem(XtX, Xty);
+      const [b0, b1, b2] = beta;
+
+      const yhatsQuad = new Array(n);
+      let ssRegQuad = 0, ssResQuad = 0;
+      for (let i = 0; i < n; i++) {
+        const x = xs[i];
+        const yhat = b0 + b1 * x + b2 * x * x;
+        yhatsQuad[i] = yhat;
+        ssRegQuad += (yhat - meanY) ** 2;
+        ssResQuad += (ys[i] - yhat) ** 2;
+      }
+      const r2Quad = ssTot > 1e-14 ? Math.max(0, Math.min(1, 1 - ssResQuad / ssTot)) : 0;
+      const adjR2Quad = n > rank && ssTot > 1e-14
+        ? 1 - (1 - r2Quad) * ((n - 1) / (n - rank))
+        : r2Quad;
+
+      const corrYYhat = pearsonCorr(ys, yhatsQuad);
+      const corrYYhat2 = corrYYhat * corrYYhat;
+
+      state.ex2.fit = {
+        n, rank,
+        a0, a1,
+        b0, b1, b2,
+        ssTot,
+        ssRegLin, ssResLin, r2Lin,
+        ssRegQuad, ssResQuad, r2Quad, adjR2Quad,
+        rPearson, r2Pearson,
+        corrYYhat2,
+        yhatsQuad,
+      };
+
+      updateEx2Dashboard();
+      drawEx2Plot();
+    }
+
+    function fmtSign(val, decimals = 3) {
+      const absStr = Math.abs(val).toFixed(decimals);
+      return val >= 0 ? `+ ${absStr}` : `− ${absStr}`;
+    }
+
+    function updateEx2Dashboard() {
+      const fit = state.ex2.fit;
+      if (!fit) {
+        document.getElementById('ex2-eq-quad').textContent = 'Add at least 2 points on the plot...';
+        document.getElementById('ex2-eq-lin').textContent = 'Add at least 2 points on the plot...';
+        return;
+      }
+
+      document.getElementById('ex2-eq-quad').textContent =
+        `ŷ_quad = ${fit.b0.toFixed(3)} ${fmtSign(fit.b1)}x ${fmtSign(fit.b2)}x²`;
+      document.getElementById('ex2-eq-lin').textContent =
+        `ŷ_lin  = ${fit.a0.toFixed(3)} ${fmtSign(fit.a1)}x`;
+
+      document.getElementById('stat-r2-quad').textContent = fit.r2Quad.toFixed(4);
+      document.getElementById('stat-adj-r2').textContent = fit.adjR2Quad.toFixed(4);
+      document.getElementById('stat-r2-lin').textContent = fit.r2Lin.toFixed(4);
+      document.getElementById('stat-pearson-r').textContent = fit.rPearson.toFixed(4);
+      document.getElementById('stat-pearson-r2').textContent = fit.r2Pearson.toFixed(4);
+      document.getElementById('stat-corr-yhat2').textContent = fit.corrYYhat2.toFixed(4);
+
+      const diff = Math.abs(fit.r2Quad - fit.r2Pearson);
+      const badge = document.getElementById('ex2-condition-badge');
+      if (diff < 1e-4) {
+        badge.textContent = fit.rank < 3
+          ? 'R²_quad = r²_xy (Rank-deficient X: ≤ 2 levels)'
+          : 'R²_quad ≈ r²_xy (Vanishing quadratic slope β̂₂ ≈ 0)';
+        badge.className = 'inline-flex items-center px-3 py-1 rounded-md text-xs font-mono font-semibold bg-sage-light text-sage border border-sage-border';
+      } else {
+        badge.textContent = `R²_quad − r²_xy = +${diff.toFixed(4)} (Nonlinear curvature captured)`;
+        badge.className = 'inline-flex items-center px-3 py-1 rounded-md text-xs font-mono font-semibold bg-terracotta-light text-terracotta border border-terracotta-border';
+      }
+
+      const tbody = document.getElementById('ex2-anova-tbody');
+      tbody.innerHTML = `
+        <tr class="hover:bg-paper/70">
+          <td class="py-2.5 px-3 font-semibold text-terracotta">Parabolic (Degree 2)</td>
+          <td class="py-2.5 px-3 text-right">${fit.ssTot.toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right">${fit.ssRegQuad.toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right">${fit.ssResQuad.toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right text-muted">${(fit.ssRegQuad + fit.ssResQuad).toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right font-bold text-terracotta">${fit.r2Quad.toFixed(4)}</td>
+        </tr>
+        <tr class="hover:bg-paper/70">
+          <td class="py-2.5 px-3 font-semibold text-sage">Simple Linear (Degree 1)</td>
+          <td class="py-2.5 px-3 text-right">${fit.ssTot.toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right">${fit.ssRegLin.toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right">${fit.ssResLin.toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right text-muted">${(fit.ssRegLin + fit.ssResLin).toFixed(3)}</td>
+          <td class="py-2.5 px-3 text-right font-bold text-sage">${fit.r2Lin.toFixed(4)}</td>
+        </tr>
+      `;
+    }
+
+    function drawEx2Plot() {
+      const canvas = document.getElementById('canvas-ex2-reg');
+      const { ctx, width, height } = setupHighDPICanvas(canvas);
+      const { points, fit, showResiduals, hoverIdx } = state.ex2;
+
+      const pad = { top: 20, right: 20, bottom: 38, left: 48 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#faf9f6';
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+
+      // Compute viewport bounds
+      let xMin = -3, xMax = 3, yMin = -5, yMax = 6;
+      if (points.length > 0) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of points) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const spanX = Math.max(1.2, maxX - minX);
+        const spanY = Math.max(2.0, maxY - minY);
+        xMin = minX - 0.14 * spanX;
+        xMax = maxX + 0.14 * spanX;
+        yMin = minY - 0.18 * spanY;
+        yMax = maxY + 0.18 * spanY;
+      }
+
+      const xToPx = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const yToPx = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+      const pxToX = (px) => xMin + ((px - pad.left) / plotW) * (xMax - xMin);
+      const pxToY = (py) => yMin + ((pad.top + plotH - py) / plotH) * (yMax - yMin);
+
+      state.ex2.plotTransform = { pad, plotW, plotH, xMin, xMax, yMin, yMax, xToPx, yToPx, pxToX, pxToY };
+
+      // Grid lines
+      ctx.strokeStyle = '#e5e0d8';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 5; i++) {
+        const yVal = yMin + (i / 5) * (yMax - yMin);
+        const py = yToPx(yVal);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b665f';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(yVal.toFixed(1), pad.left - 6, py);
+      }
+
+      for (let i = 0; i <= 5; i++) {
+        const xVal = xMin + (i / 5) * (xMax - xMin);
+        const px = xToPx(xVal);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = '#6b665f';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(xVal.toFixed(1), px, pad.top + plotH + 6);
+      }
+
+      // Highlight zero axes lightly if inside viewport
+      ctx.strokeStyle = '#d4cdc2';
+      ctx.lineWidth = 1.2;
+      if (xMin < 0 && xMax > 0) {
+        const px0 = xToPx(0);
+        ctx.beginPath();
+        ctx.moveTo(px0, pad.top);
+        ctx.lineTo(px0, pad.top + plotH);
+        ctx.stroke();
+      }
+      if (yMin < 0 && yMax > 0) {
+        const py0 = yToPx(0);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py0);
+        ctx.lineTo(pad.left + plotW, py0);
+        ctx.stroke();
+      }
+
+      // Clip curves & residuals to plot rectangle
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      if (fit) {
+        // 1. Optional vertical residual segments for Parabolic Fit
+        if (showResiduals) {
+          ctx.strokeStyle = 'rgba(139, 109, 83, 0.45)';
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([3, 2]);
+          for (let i = 0; i < points.length; i++) {
+            const px = xToPx(points[i].x);
+            const pyData = yToPx(points[i].y);
+            const pyHat = yToPx(fit.yhatsQuad[i]);
+            ctx.beginPath();
+            ctx.moveTo(px, pyData);
+            ctx.lineTo(px, pyHat);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        // 2. Simple Linear Regression Line (Dashed Sage)
+        ctx.strokeStyle = '#5e7a47';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(xToPx(xMin), yToPx(fit.a0 + fit.a1 * xMin));
+        ctx.lineTo(xToPx(xMax), yToPx(fit.a0 + fit.a1 * xMax));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3. Parabolic Regression Curve (Solid Terracotta)
+        ctx.strokeStyle = '#8b6d53';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        const steps = 180;
+        for (let s = 0; s <= steps; s++) {
+          const x = xMin + (s / steps) * (xMax - xMin);
+          const y = fit.b0 + fit.b1 * x + fit.b2 * x * x;
+          const px = xToPx(x);
+          const py = yToPx(y);
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // 4. Scatter Points
+      for (let i = 0; i < points.length; i++) {
+        const px = xToPx(points[i].x);
+        const py = yToPx(points[i].y);
+        const isHover = i === hoverIdx;
+
+        ctx.beginPath();
+        ctx.arc(px, py, isHover ? 6.5 : 4.2, 0, 2 * Math.PI);
+        ctx.fillStyle = isHover ? '#8b6d53' : '#2b2927';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // Axis border & X label
+      ctx.strokeStyle = '#c9c2b8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      ctx.fillStyle = '#2b2927';
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Predictor x', pad.left + plotW / 2, height - 6);
+    }
+
+    // =========================================================================
+    // 5. EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function initEventListeners() {
+      // Exercise 1 Controls
+      const lamRange = document.getElementById('ex1-lambda-range');
+      const lamNum = document.getElementById('ex1-lambda-num');
+      const syncLambda = (val) => {
+        const clamped = Math.max(0.5, Math.min(10, parseFloat(val) || 2.5));
+        state.ex1.lambda = clamped;
+        lamRange.value = clamped;
+        lamNum.value = clamped;
+        runEx1Simulation();
+      };
+      lamRange.addEventListener('input', (e) => syncLambda(e.target.value));
+      lamNum.addEventListener('change', (e) => syncLambda(e.target.value));
+
+      const kRange = document.getElementById('ex1-k-range');
+      const kNum = document.getElementById('ex1-k-num');
+      const syncK = (val) => {
+        const clamped = Math.max(1, Math.min(15, parseInt(val, 10) || 4));
+        state.ex1.k = clamped;
+        kRange.value = clamped;
+        kNum.value = clamped;
+        runEx1Simulation();
+      };
+      kRange.addEventListener('input', (e) => syncK(e.target.value));
+      kNum.addEventListener('change', (e) => syncK(e.target.value));
+
+      const mSelect = document.getElementById('ex1-m-select');
+      mSelect.addEventListener('change', (e) => {
+        const m = parseInt(e.target.value, 10) || 5000;
+        state.ex1.M = m;
+        document.getElementById('ex1-m-badge').textContent = m.toLocaleString();
+        runEx1Simulation();
+      });
+
+      const tRange = document.getElementById('ex1-t-range');
+      tRange.addEventListener('input', (e) => {
+        const t = parseFloat(e.target.value) || 5.0;
+        state.ex1.T = t;
+        document.getElementById('ex1-t-val').textContent = t.toFixed(1);
+        runEx1Simulation();
+      });
+
+      document.getElementById('btn-resim-ex1').addEventListener('click', runEx1Simulation);
+
+      // Exercise 2 Controls
+      document.getElementById('ex2-preset').addEventListener('change', (e) => {
+        state.ex2.preset = e.target.value;
+        generateEx2Dataset();
+      });
+
+      document.getElementById('ex2-n-range').addEventListener('input', (e) => {
+        const n = parseInt(e.target.value, 10) || 36;
+        state.ex2.n = n;
+        document.getElementById('ex2-n-val').textContent = n;
+        generateEx2Dataset();
+      });
+
+      document.getElementById('ex2-noise-range').addEventListener('input', (e) => {
+        const sigma = parseFloat(e.target.value);
+        state.ex2.sigma = sigma;
+        document.getElementById('ex2-noise-val').textContent = sigma.toFixed(2);
+        generateEx2Dataset();
+      });
+
+      document.getElementById('ex2-show-residuals').addEventListener('change', (e) => {
+        state.ex2.showResiduals = e.target.checked;
+        drawEx2Plot();
+      });
+
+      document.getElementById('btn-regen-ex2').addEventListener('click', generateEx2Dataset);
+
+      document.getElementById('btn-clear-ex2').addEventListener('click', () => {
+        state.ex2.points = [];
+        state.ex2.hoverIdx = -1;
+        computeEx2Regression();
+        document.getElementById('ex2-interactive-hint').textContent =
+          'Canvas cleared! Click on the plot area to place your own (x, y) points.';
+      });
+
+      // Exercise 2 Canvas Click (Add Point) & Hover Tooltip
+      const regCanvas = document.getElementById('canvas-ex2-reg');
+      const tooltip = document.getElementById('ex2-tooltip');
+
+      regCanvas.addEventListener('click', (e) => {
+        const tr = state.ex2.plotTransform;
+        if (!tr) return;
+        const rect = regCanvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        if (
+          px >= tr.pad.left &&
+          px <= tr.pad.left + tr.plotW &&
+          py >= tr.pad.top &&
+          py <= tr.pad.top + tr.plotH
+        ) {
+          const x = tr.pxToX(px);
+          const y = tr.pxToY(py);
+          state.ex2.points.push({ x, y });
+          computeEx2Regression();
+        }
+      });
+
+      regCanvas.addEventListener('mousemove', (e) => {
+        const tr = state.ex2.plotTransform;
+        const { points, fit } = state.ex2;
+        if (!tr || points.length === 0) {
+          tooltip.classList.add('hidden');
+          return;
+        }
+
+        const rect = regCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        let closestIdx = -1;
+        let minDist = 14; // px threshold
+        for (let i = 0; i < points.length; i++) {
+          const dx = tr.xToPx(points[i].x) - mx;
+          const dy = tr.yToPx(points[i].y) - my;
+          const dist = Math.hypot(dx, dy);
+          if (dist < minDist) {
+            minDist = dist;
+            closestIdx = i;
+          }
+        }
+
+        if (closestIdx !== state.ex2.hoverIdx) {
+          state.ex2.hoverIdx = closestIdx;
+          drawEx2Plot();
+        }
+
+        if (closestIdx !== -1) {
+          const pt = points[closestIdx];
+          const yhat = fit ? fit.yhatsQuad[closestIdx] : pt.y;
+          const resid = pt.y - yhat;
+          tooltip.innerHTML = `x: ${pt.x.toFixed(2)} | y: ${pt.y.toFixed(2)} | ŷ: ${yhat.toFixed(2)} | e: ${resid >= 0 ? '+' : ''}${resid.toFixed(2)}`;
+          tooltip.style.left = `${Math.min(rect.width - 210, Math.max(8, mx + 10))}px`;
+          tooltip.style.top = `${Math.max(8, my - 30)}px`;
+          tooltip.classList.remove('hidden');
+        } else {
+          tooltip.classList.add('hidden');
+        }
+      });
+
+      regCanvas.addEventListener('mouseleave', () => {
+        state.ex2.hoverIdx = -1;
+        tooltip.classList.add('hidden');
+        drawEx2Plot();
+      });
+
+      // Responsive Redraw on Window Resize
+      window.addEventListener('resize', () => {
+        if (state.view !== 'ex2') drawEx1All();
+        if (state.view !== 'ex1') drawEx2Plot();
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // Render KaTeX formulas across the document
+      if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+
+      initEventListeners();
+      runEx1Simulation();
+      generateEx2Dataset();
+    });
+  </script>
+</body>
+</html>
